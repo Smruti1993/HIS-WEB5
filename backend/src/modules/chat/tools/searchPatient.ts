@@ -10,9 +10,20 @@ import { supabaseAdmin } from '../../../lib/supabase';
 export interface SearchPatientResult {
   id: string;
   name: string;
+  dob: string | null;
   age: number | string;
   gender: string;
   phone: string;
+}
+
+function sanitizePostgrestLike(input: string): string {
+  // Remove PostgREST .or() syntax characters (, ) ( ' ") and escape LIKE wildcards (% _ \)
+  return input
+    .replace(/[,()'"\\]/g, ' ')
+    .replace(/%/g, '\\%')
+    .replace(/_/g, '\\_')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export async function searchPatient(query: string): Promise<SearchPatientResult[] | { message: string }> {
@@ -31,16 +42,20 @@ export async function searchPatient(query: string): Promise<SearchPatientResult[
   if (isUuid) {
     queryBuilder = queryBuilder.eq('id', cleanQuery);
   } else {
-    const words = cleanQuery.split(/\s+/).filter(Boolean);
+    const safeQuery = sanitizePostgrestLike(cleanQuery);
+    if (safeQuery.length < 2) {
+      return [];
+    }
+    const words = safeQuery.split(/\s+/).filter(Boolean);
     if (words.length >= 2) {
       // Multiple words: e.g. "SM RR" or "John Doe" -> match first_name & last_name
       queryBuilder = queryBuilder.or(
-        `and(first_name.ilike.%${words[0]}%,last_name.ilike.%${words[1]}%),and(first_name.ilike.%${words[1]}%,last_name.ilike.%${words[0]}%),first_name.ilike.%${cleanQuery}%,last_name.ilike.%${cleanQuery}%,phone.ilike.%${cleanQuery}%`
+        `and(first_name.ilike.%${words[0]}%,last_name.ilike.%${words[1]}%),and(first_name.ilike.%${words[1]}%,last_name.ilike.%${words[0]}%),first_name.ilike.%${safeQuery}%,last_name.ilike.%${safeQuery}%,phone.ilike.%${safeQuery}%`
       );
     } else {
       // Single word
       queryBuilder = queryBuilder.or(
-        `first_name.ilike.%${cleanQuery}%,last_name.ilike.%${cleanQuery}%,phone.ilike.%${cleanQuery}%`
+        `first_name.ilike.%${safeQuery}%,last_name.ilike.%${safeQuery}%,phone.ilike.%${safeQuery}%`
       );
     }
   }
@@ -69,6 +84,7 @@ export async function searchPatient(query: string): Promise<SearchPatientResult[
     return {
       id: p.id,
       name: `${p.first_name || ''} ${p.last_name || ''}`.trim(),
+      dob: p.dob || null,
       age,
       gender: p.gender || 'Unknown',
       phone: p.phone ? `${p.phone.slice(0, 3)}****${p.phone.slice(-3)}` : 'N/A',

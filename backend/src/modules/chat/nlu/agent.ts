@@ -1,0 +1,1193 @@
+/**
+ * nlu/agent.ts
+ *
+ * Guided Assistant orchestrator.
+ * Typed sentences and button clicks both normalize into one internal Command
+ * and execute through the exact same handler + RBAC + audit pipeline.
+ */
+import { ChatUser } from '../resolveChatUser';
+import { PendingAction } from '../pendingActionStore';
+import { executeTool, writeChatAuditLog, AuditPath } from '../toolExecutor';
+import { normalizeRole } from '../roleUtils';
+import { parseText, IntentType } from './ruleEngine';
+import { parseDateIST, parseTime24, formatDisplayDate, formatDisplayTime } from './dateTimeParser';
+import {
+  getDialogueStateStatus,
+  upsertDialogueState,
+  clearBookingState,
+  DialogueState,
+} from './dialogueState';
+import {
+  isValidUuid,
+  resolvePatients,
+  resolveDoctors,
+  verifyPatientRecord,
+  verifyDoctorRecord,
+} from './entityResolver';
+import {
+  ChatButton,
+  getMainButtons,
+  getPatientCardButtons,
+  formatPatientCard,
+  formatVitals,
+  formatAllergies,
+  formatVisits,
+  formatChiefComplaint,
+  formatDoctors,
+  formatDashboardStats,
+} from './responseFormatter';
+import { ChiefComplaintResult } from '../tools/getChiefComplaint';
+
+export interface AgentInput {
+  text?: string;
+  action?: {
+    type?: string;
+    patientId?: string;
+    doctorId?: string;
+    department?: string;
+    date?: string;
+    time?: string;
+    query?: string;
+    [key: string]: unknown;
+  };
+}
+
+export interface AgentOutput {
+  reply: string;
+  buttons?: ChatButton[];
+  pendingAction?: PendingAction;
+}
+
+interface InternalCommand {
+  intent: IntentType;
+  path: AuditPath;
+  rawText?: string;
+  patientQuery?: string;
+  patientId?: string;
+  doctorQuery?: string;
+  doctorId?: string;
+  department?: string;
+  date?: string;
+  time?: string;
+  ordinalIndex?: number;
+  isContextualSelection?: boolean;
+  isFromPatientCard?: boolean;
+  changeField?: 'doctor' | 'date' | 'patient' | 'time';
+  slotOffset?: number;
+}
+
+const VALID_ACTION_TYPES = new Set([
+  'SEARCH_PATIENT',
+  'SELECT_PATIENT',
+  'VIEW_PATIENT',
+  'VIEW_VITALS',
+  'VIEW_ALLERGIES',
+  'VIEW_VISITS',
+  'VIEW_CHIEF_COMPLAINT',
+  'LIST_DOCTORS',
+  'TODAY_APPOINTMENTS',
+  'DASHBOARD_STATS',
+  'START_BOOKING',
+  'SELECT_DOCTOR',
+  'SELECT_DATE',
+  'SELECT_SLOT',
+  'MORE_SLOTS',
+  'CHANGE_DOCTOR',
+  'CHANGE_DATE',
+  'CHANGE_PATIENT',
+  'CHANGE_SLOT',
+  'CANCEL',
+  'HELP',
+]);
+
+function mapActionToCommand(
+  action: NonNullable<AgentInput['action']>,
+  state: DialogueState | null
+): { command?: InternalCommand; errorReply?: string; expiredOption?: boolean } {
+  const type = String(action.type || '').trim().toUpperCase();
+  if (!VALID_ACTION_TYPES.has(type)) {
+    return { errorReply: 'Unrecognized action. Please choose an option below.' };
+  }
+
+  switch (type) {
+    case 'CANCEL':
+      return { command: { intent: 'CANCEL', path: 'button' } };
+    case 'HELP':
+      return { command: { intent: 'HELP', path: 'button' } };
+    case 'LIST_DOCTORS':
+      return {
+        command: {
+          intent: 'LIST_DOCTORS',
+          path: 'button',
+          department: typeof action.department === 'string' ? action.department.trim() : undefined,
+        },
+      };
+    case 'TODAY_APPOINTMENTS':
+      return { command: { intent: 'TODAY_APPOINTMENTS', path: 'button' } };
+    case 'DASHBOARD_STATS':
+      return { command: { intent: 'DASHBOARD_STATS', path: 'button' } };
+    case 'SEARCH_PATIENT':
+      return {
+        command: {
+          intent: 'SEARCH_PATIENT',
+          path: 'button',
+          patientQuery: typeof action.query === 'string' ? action.query.trim() : undefined,
+        },
+      };
+    case 'SELECT_PATIENT': {
+      if (!isValidUuid(action.patientId)) {
+        return { errorReply: 'Invalid patient selection.' };
+      }
+      // Must match candidateList last sent to this user
+      const valid = state?.candidateList?.some(
+        (c) => c.type === 'patient' && c.id === action.patientId
+      );
+      if (!valid) {
+        return { expiredOption: true };
+      }
+      return {
+        command: {
+          intent: state?.booking ? 'BOOK_APPOINTMENT' : 'PATIENT_SUMMARY',
+          path: 'button',
+          patientId: action.patientId,
+          isContextualSelection: true,
+        },
+      };
+    }
+    case 'VIEW_PATIENT':
+    case 'VIEW_VITALS':
+    case 'VIEW_ALLERGIES':
+    case 'VIEW_VISITS':
+    case 'VIEW_CHIEF_COMPLAINT': {
+      if (!isValidUuid(action.patientId)) {
+        return { errorReply: 'Invalid patient identifier.' };
+      }
+      const intentMap: Record<string, IntentType> = {
+        VIEW_PATIENT: 'PATIENT_SUMMARY',
+        VIEW_VITALS: 'GET_VITALS',
+        VIEW_ALLERGIES: 'GET_ALLERGIES',
+        VIEW_VISITS: 'GET_VISITS',
+        VIEW_CHIEF_COMPLAINT: 'GET_CHIEF_COMPLAINT',
+      };
+      return {
+        command: {
+          intent: intentMap[type],
+          path: 'button',
+          patientId: action.patientId,
+          date: typeof action.date === 'string' ? action.date : undefined,
+        },
+      };
+    }
+    case 'START_BOOKING': {
+      if (action.patientId !== undefined && !isValidUuid(action.patientId)) {
+        return { errorReply: 'Invalid patient identifier.' };
+      }
+      return {
+        command: {
+          intent: 'BOOK_APPOINTMENT',
+          path: 'button',
+          patientId: action.patientId,
+          isFromPatientCard: Boolean(action.patientId),
+        },
+      };
+    }
+    case 'SELECT_DOCTOR': {
+      if (!isValidUuid(action.doctorId)) {
+        return { errorReply: 'Invalid doctor selection.' };
+      }
+      const valid = state?.candidateList?.some(
+        (c) => c.type === 'doctor' && c.id === action.doctorId
+      );
+      if (!valid) {
+        return { expiredOption: true };
+      }
+      return {
+        command: {
+          intent: 'BOOK_APPOINTMENT',
+          path: 'button',
+          doctorId: action.doctorId,
+          isContextualSelection: true,
+        },
+      };
+    }
+    case 'SELECT_DATE': {
+      const parsedDate = parseDateIST(String(action.date || ''));
+      if (!parsedDate) {
+        return { errorReply: 'Invalid date selection.' };
+      }
+      return {
+        command: {
+          intent: 'BOOK_APPOINTMENT',
+          path: 'button',
+          date: parsedDate,
+          isContextualSelection: true,
+        },
+      };
+    }
+    case 'SELECT_SLOT': {
+      const parsedTime = parseTime24(String(action.time || ''));
+      if (!parsedTime) {
+        return { errorReply: 'Invalid slot selection.' };
+      }
+      const valid = state?.booking?.availableSlots?.includes(parsedTime);
+      if (!valid) {
+        return { expiredOption: true };
+      }
+      return {
+        command: {
+          intent: 'BOOK_APPOINTMENT',
+          path: 'button',
+          time: parsedTime,
+          isContextualSelection: true,
+        },
+      };
+    }
+    case 'MORE_SLOTS': {
+      if (!state?.booking?.availableSlots || state.booking.availableSlots.length === 0) {
+        return { expiredOption: true };
+      }
+      const offset = Math.max(0, Number(action.offset) || 0);
+      return {
+        command: {
+          intent: 'BOOK_APPOINTMENT',
+          path: 'button',
+          slotOffset: offset,
+          isContextualSelection: true,
+        },
+      };
+    }
+    case 'CHANGE_DOCTOR':
+    case 'CHANGE_DATE':
+    case 'CHANGE_PATIENT':
+    case 'CHANGE_SLOT': {
+      const fieldMap: Record<string, 'doctor' | 'date' | 'patient' | 'time'> = {
+        CHANGE_DOCTOR: 'doctor',
+        CHANGE_DATE: 'date',
+        CHANGE_PATIENT: 'patient',
+        CHANGE_SLOT: 'time',
+      };
+      return {
+        command: {
+          intent: 'CHANGE_BOOKING_FIELD',
+          path: 'button',
+          changeField: fieldMap[type],
+        },
+      };
+    }
+    default:
+      return { errorReply: 'Unsupported action.' };
+  }
+}
+
+export async function handleChatRequest(
+  input: AgentInput,
+  chatUser: ChatUser
+): Promise<AgentOutput> {
+  const { state, expired } = getDialogueStateStatus(chatUser.id);
+  const canonicalRole = normalizeRole(chatUser.role);
+
+  let cmd: InternalCommand;
+
+  // ── 1. Normalize either button action or typed text into InternalCommand ────
+  if (input.action && typeof input.action === 'object') {
+    const actionType = String(input.action.type || '').toUpperCase();
+    const needsActiveSession = ['SELECT_PATIENT', 'SELECT_DOCTOR', 'SELECT_SLOT'].includes(actionType);
+
+    if (expired && needsActiveSession) {
+      await writeChatAuditLog({
+        userId: chatUser.id,
+        role: canonicalRole,
+        userMessage: `[button:${actionType}]`,
+        toolName: 'session_expired',
+        toolArgs: {},
+        status: 'ok',
+        path: 'button',
+        intent: actionType,
+      });
+      return {
+        reply: 'Your session expired. Please start again using the options below.',
+        buttons: getMainButtons(canonicalRole),
+      };
+    }
+
+    const mapped = mapActionToCommand(input.action, state);
+    if (mapped.expiredOption) {
+      return {
+        reply: 'That option expired. Please choose an action below.',
+        buttons: getMainButtons(canonicalRole),
+      };
+    }
+    if (mapped.errorReply || !mapped.command) {
+      return {
+        reply: mapped.errorReply || 'Invalid request.',
+        buttons: getMainButtons(canonicalRole),
+      };
+    }
+    cmd = mapped.command;
+  } else {
+    const rawText = (input.text || '').trim();
+    const parsed = parseText(rawText, state);
+
+    // If session expired while user was replying to an expected slot
+    if (expired && (parsed.intent === 'SELECT_CANDIDATE' || parsed.intent === 'SLOT_REPLY')) {
+      return {
+        reply: 'Your session expired. Please start again using the options below.',
+        buttons: getMainButtons(canonicalRole),
+      };
+    }
+
+    // Handle ordinal selection ("2", "the second one") against candidateList
+    if (parsed.intent === 'SELECT_CANDIDATE') {
+      const idx = parsed.entities.ordinalIndex ?? -1;
+      const candidate = state?.candidateList?.[idx];
+      if (!candidate) {
+        return {
+          reply: 'That option expired or is out of range. Please choose an action below.',
+          buttons: getMainButtons(canonicalRole),
+        };
+      }
+      if (candidate.type === 'patient') {
+        cmd = {
+          intent: state?.booking ? 'BOOK_APPOINTMENT' : 'PATIENT_SUMMARY',
+          path: 'rule',
+          rawText,
+          patientId: candidate.id,
+        };
+      } else if (candidate.type === 'doctor') {
+        cmd = {
+          intent: 'BOOK_APPOINTMENT',
+          path: 'rule',
+          rawText,
+          doctorId: candidate.id,
+        };
+      } else {
+        cmd = {
+          intent: 'BOOK_APPOINTMENT',
+          path: 'rule',
+          rawText,
+          time: candidate.value,
+        };
+      }
+    } else if (parsed.intent === 'SLOT_REPLY') {
+      if (state?.expecting === 'patient') {
+        cmd = {
+          intent: state.booking ? 'BOOK_APPOINTMENT' : 'SEARCH_PATIENT',
+          path: 'rule',
+          rawText,
+          patientQuery: parsed.entities.patient,
+        };
+      } else if (state?.expecting === 'doctor') {
+        cmd = {
+          intent: 'BOOK_APPOINTMENT',
+          path: 'rule',
+          rawText,
+          doctorQuery: parsed.entities.doctor,
+        };
+      } else if (state?.expecting === 'date') {
+        cmd = {
+          intent: 'BOOK_APPOINTMENT',
+          path: 'rule',
+          rawText,
+          date: parsed.entities.date,
+        };
+      } else if (state?.expecting === 'slot') {
+        cmd = {
+          intent: 'BOOK_APPOINTMENT',
+          path: 'rule',
+          rawText,
+          time: parsed.entities.time,
+        };
+      } else {
+        cmd = { intent: 'UNKNOWN', path: 'rule', rawText };
+      }
+    } else {
+      cmd = {
+        intent: parsed.intent,
+        path: 'rule',
+        rawText,
+        patientQuery: parsed.entities.patient,
+        doctorQuery: parsed.entities.doctor,
+        department: parsed.entities.department,
+        date: parsed.entities.date,
+        time: parsed.entities.time,
+        changeField: parsed.entities.changeField,
+      };
+    }
+  }
+
+  // ── 2. Control & Conversational Intents ────────────────────────────────────
+  if (cmd.intent === 'CANCEL') {
+    clearBookingState(chatUser.id);
+    await writeChatAuditLog({
+      userId: chatUser.id,
+      role: canonicalRole,
+      userMessage: cmd.rawText || '[button:CANCEL]',
+      toolName: 'cancel',
+      toolArgs: {},
+      status: 'ok',
+      path: cmd.path,
+      intent: 'CANCEL',
+    });
+    return {
+      reply: 'Cancelled. How else can I help you today?',
+      buttons: getMainButtons(canonicalRole),
+    };
+  }
+
+  if (cmd.intent === 'GREETING') {
+    await writeChatAuditLog({
+      userId: chatUser.id,
+      role: canonicalRole,
+      userMessage: cmd.rawText,
+      toolName: 'greeting',
+      toolArgs: {},
+      status: 'ok',
+      path: cmd.path,
+      intent: 'GREETING',
+    });
+    return {
+      reply: `Hello **${chatUser.fullName}**! Choose a quick action below or type a request (for example: \`patient ramesh\` or \`list doctors in dental\`).`,
+      buttons: getMainButtons(canonicalRole),
+    };
+  }
+
+  if (cmd.intent === 'HELP' || cmd.intent === 'UNKNOWN') {
+    const isUnknown = cmd.intent === 'UNKNOWN';
+    await writeChatAuditLog({
+      userId: chatUser.id,
+      role: canonicalRole,
+      userMessage: cmd.rawText || '[button:HELP]',
+      toolName: isUnknown ? 'unknown' : 'help',
+      toolArgs: {},
+      status: 'ok',
+      path: cmd.path,
+      intent: cmd.intent,
+    });
+    return {
+      reply: isUnknown
+        ? "I didn't recognize that request. Here is what I can help you with:"
+        : 'Here are the actions I can help you with:',
+      buttons: getMainButtons(canonicalRole),
+    };
+  }
+
+  // ── 3. List Doctors ────────────────────────────────────────────────────────
+  if (cmd.intent === 'LIST_DOCTORS') {
+    const res = await executeTool({
+      toolName: 'list_doctors',
+      args: cmd.department ? { department: cmd.department } : {},
+      user: chatUser,
+      userMessage: cmd.rawText || '[button:LIST_DOCTORS]',
+      path: cmd.path,
+      intent: 'LIST_DOCTORS',
+    });
+    if (res.denied || res.error) {
+      return { reply: res.error || 'Unable to list doctors.', buttons: getMainButtons(canonicalRole) };
+    }
+    return formatDoctors((res.data as Array<Record<string, unknown>>) || [], cmd.department, canonicalRole);
+  }
+
+  // ── 3b. Available Slots Query ─────────────────────────────────────────────
+  if (cmd.intent === 'AVAILABLE_SLOTS') {
+    let targetDocId = cmd.doctorId || state?.booking?.doctorId || state?.lastDoctorId;
+    let targetDocName = state?.booking?.doctorName || state?.lastDoctorName;
+
+    if (cmd.doctorQuery) {
+      const docResolved = await resolveDoctors(cmd.doctorQuery);
+      if (docResolved.status === 'none') {
+        return {
+          reply: `No active doctor found matching **${cmd.doctorQuery}**.`,
+          buttons: getMainButtons(canonicalRole),
+        };
+      }
+      if (docResolved.status === 'multiple') {
+        const candidates = docResolved.matches.map((d) => ({
+          id: d.id,
+          label: `${d.name} (${d.department})`,
+          type: 'doctor' as const,
+        }));
+        upsertDialogueState(chatUser.id, { expecting: 'doctor', candidateList: candidates });
+        return {
+          reply: `Found multiple doctors matching **${cmd.doctorQuery}**. Please choose one:`,
+          buttons: candidates.map((c) => ({
+            label: c.label,
+            action: { type: 'SELECT_DOCTOR', doctorId: c.id },
+          })),
+        };
+      }
+      targetDocId = docResolved.matches[0].id;
+      targetDocName = docResolved.matches[0].name;
+    }
+
+    if (!targetDocId) {
+      return {
+        reply: 'Which doctor would you like to check available slots for? Please type the doctor name.',
+        buttons: getMainButtons(canonicalRole),
+      };
+    }
+
+    const targetDate = cmd.date || state?.booking?.date || parseDateIST('today')!;
+    const slotsRes = await executeTool({
+      toolName: 'get_available_slots',
+      args: { doctor_id: targetDocId, date: targetDate },
+      user: chatUser,
+      userMessage: cmd.rawText || '[button:AVAILABLE_SLOTS]',
+      path: cmd.path,
+      intent: 'AVAILABLE_SLOTS',
+      namesToMask: [targetDocName || ''],
+    });
+    if (slotsRes.denied || slotsRes.error) {
+      return { reply: slotsRes.error || 'Unable to fetch slots.', buttons: getMainButtons(canonicalRole) };
+    }
+    const slotsData = (slotsRes.data as Record<string, unknown>) || {};
+    const freeSlots = Array.isArray(slotsData.availableSlots)
+      ? (slotsData.availableSlots as string[])
+      : [];
+    const docLabel = String(slotsData.doctorName || targetDocName || 'Doctor');
+
+    upsertDialogueState(chatUser.id, {
+      lastDoctorId: targetDocId,
+      lastDoctorName: docLabel,
+    });
+
+    if (freeSlots.length === 0) {
+      return {
+        reply: `No free slots available for **${docLabel}** on **${formatDisplayDate(targetDate)}**.`,
+        buttons: state?.booking
+          ? [
+              { label: 'Change date', action: { type: 'CHANGE_DATE' } },
+              { label: 'Change doctor', action: { type: 'CHANGE_DOCTOR' } },
+              { label: 'Cancel', action: { type: 'CANCEL' }, variant: 'danger' },
+            ]
+          : getMainButtons(canonicalRole),
+      };
+    }
+
+    const formatted = freeSlots.map((s) => formatDisplayTime(s)).join(', ');
+    return {
+      reply: `Available slots for **${docLabel}** on **${formatDisplayDate(targetDate)}** (${freeSlots.length} total):\n${formatted}`,
+      buttons: state?.booking
+        ? [
+            ...freeSlots.slice(0, 8).map((s) => ({
+              label: formatDisplayTime(s),
+              action: { type: 'SELECT_SLOT', time: s },
+            })),
+            ...(freeSlots.length > 8 ? [{ label: 'More times', action: { type: 'MORE_SLOTS', offset: 8 } }] : []),
+            { label: 'Change date', action: { type: 'CHANGE_DATE' } },
+            { label: 'Cancel', action: { type: 'CANCEL' }, variant: 'danger' },
+          ]
+        : getMainButtons(canonicalRole),
+    };
+  }
+
+  // ── 4. Today's Appointments & Dashboard Stats ──────────────────────────────
+  if (cmd.intent === 'TODAY_APPOINTMENTS' || cmd.intent === 'DASHBOARD_STATS') {
+    const res = await executeTool({
+      toolName: 'get_dashboard_stats',
+      args: {},
+      user: chatUser,
+      userMessage: cmd.rawText || `[button:${cmd.intent}]`,
+      path: cmd.path,
+      intent: cmd.intent,
+    });
+    if (res.denied || res.error) {
+      return { reply: res.error || 'Unable to fetch dashboard statistics.', buttons: getMainButtons(canonicalRole) };
+    }
+    return formatDashboardStats(
+      (res.data as Record<string, unknown>) || {},
+      cmd.intent === 'TODAY_APPOINTMENTS' ? 'today' : 'dashboard',
+      canonicalRole
+    );
+  }
+
+  // ── 5. Patient Search & Patient Card ───────────────────────────────────────
+  if (cmd.intent === 'SEARCH_PATIENT') {
+    if (!cmd.patientQuery || cmd.patientQuery.length < 2) {
+      upsertDialogueState(chatUser.id, { expecting: 'patient' });
+      return {
+        reply: 'Please type the patient name or phone number (at least 2 characters).',
+        buttons: [{ label: 'Cancel', action: { type: 'CANCEL' }, variant: 'danger' }],
+      };
+    }
+
+    // Run through executeTool for RBAC + audit log
+    const searchRes = await executeTool({
+      toolName: 'search_patient',
+      args: { query: cmd.patientQuery },
+      user: chatUser,
+      userMessage: cmd.rawText || `[button:SEARCH_PATIENT]`,
+      path: cmd.path,
+      intent: 'SEARCH_PATIENT',
+      namesToMask: [cmd.patientQuery],
+    });
+    if (searchRes.denied || searchRes.error) {
+      return { reply: searchRes.error || 'Search failed.', buttons: getMainButtons(canonicalRole) };
+    }
+
+    const resolved = await resolvePatients(cmd.patientQuery);
+    if (resolved.status === 'none') {
+      upsertDialogueState(chatUser.id, { expecting: null, candidateList: undefined });
+      return {
+        reply: `No patients found matching **${cmd.patientQuery}**. Please check the spelling or try another name.`,
+        buttons: getMainButtons(canonicalRole),
+      };
+    }
+
+    if (resolved.status === 'multiple') {
+      const candidates = resolved.matches.map((p) => ({
+        id: p.id,
+        label: `${p.name} (${p.dob ? formatDisplayDate(p.dob) : `Age ${p.age}`})`,
+        type: 'patient' as const,
+      }));
+      upsertDialogueState(chatUser.id, {
+        expecting: 'patient',
+        candidateList: candidates,
+      });
+
+      const listText = candidates.map((c, i) => `${i + 1}. **${c.label}**`).join('\n');
+      return {
+        reply: `Found ${candidates.length} patients matching **${cmd.patientQuery}**. Select one below or type its number:\n${listText}`,
+        buttons: candidates.map((c) => ({
+          label: c.label,
+          action: { type: 'SELECT_PATIENT', patientId: c.id },
+        })),
+      };
+    }
+
+    // Single match -> show Patient Card
+    const single = resolved.matches[0];
+    upsertDialogueState(chatUser.id, {
+      expecting: null,
+      lastPatientId: single.id,
+      lastPatientName: single.name,
+      candidateList: undefined,
+    });
+
+    const summaryRes = await executeTool({
+      toolName: 'get_patient_summary',
+      args: { patient_id: single.id },
+      user: chatUser,
+      userMessage: cmd.rawText,
+      path: cmd.path,
+      intent: 'PATIENT_SUMMARY',
+      namesToMask: [single.name],
+    });
+    if (summaryRes.denied || summaryRes.error || !summaryRes.data) {
+      return { reply: summaryRes.error || 'Patient not found.', buttons: getMainButtons(canonicalRole) };
+    }
+    return formatPatientCard(summaryRes.data as Record<string, unknown>, canonicalRole);
+  }
+
+  // ── 6. Mid-flow Booking Field Change ───────────────────────────────────────
+  if (cmd.intent === 'CHANGE_BOOKING_FIELD') {
+    if (!state?.booking) {
+      return {
+        reply: 'There is no active booking in progress. How can I help you?',
+        buttons: getMainButtons(canonicalRole),
+      };
+    }
+    const field = cmd.changeField || 'date';
+    const nextDraft = { ...state.booking };
+    if (field === 'doctor') {
+      delete nextDraft.doctorId;
+      delete nextDraft.doctorName;
+      delete nextDraft.time;
+      delete nextDraft.availableSlots;
+      upsertDialogueState(chatUser.id, { expecting: 'doctor', booking: nextDraft, candidateList: undefined });
+      return {
+        reply: 'Okay, which doctor would you like to book with instead?',
+        buttons: [{ label: 'Cancel', action: { type: 'CANCEL' }, variant: 'danger' }],
+      };
+    }
+    if (field === 'date') {
+      delete nextDraft.date;
+      delete nextDraft.time;
+      delete nextDraft.availableSlots;
+      upsertDialogueState(chatUser.id, { expecting: 'date', booking: nextDraft, candidateList: undefined });
+      const todayIso = parseDateIST('today')!;
+      const tmrwIso = parseDateIST('tomorrow')!;
+      return {
+        reply: `Okay, which date would you like for **${nextDraft.doctorName || 'the appointment'}**?`,
+        buttons: [
+          { label: `Today (${formatDisplayDate(todayIso)})`, action: { type: 'SELECT_DATE', date: todayIso } },
+          { label: `Tomorrow (${formatDisplayDate(tmrwIso)})`, action: { type: 'SELECT_DATE', date: tmrwIso } },
+          { label: 'Cancel', action: { type: 'CANCEL' }, variant: 'danger' },
+        ],
+      };
+    }
+    if (field === 'patient') {
+      delete nextDraft.patientId;
+      delete nextDraft.patientName;
+      delete nextDraft.startedFromCard;
+      upsertDialogueState(chatUser.id, { expecting: 'patient', booking: nextDraft, candidateList: undefined });
+      return {
+        reply: 'Okay, which patient is this appointment for?',
+        buttons: [{ label: 'Cancel', action: { type: 'CANCEL' }, variant: 'danger' }],
+      };
+    }
+    // field === 'time'
+    delete nextDraft.time;
+    const avail = nextDraft.availableSlots || [];
+    if (avail.length > 0) {
+      const shown = avail.slice(0, 8);
+      upsertDialogueState(chatUser.id, {
+        expecting: 'slot',
+        booking: nextDraft,
+        candidateList: shown.map((s) => ({ id: s, label: formatDisplayTime(s), type: 'slot' as const, value: s })),
+      });
+      return {
+        reply: `Please pick a new time slot for **${nextDraft.doctorName}** on **${formatDisplayDate(nextDraft.date)}**:`,
+        buttons: [
+          ...shown.map((s) => ({ label: formatDisplayTime(s), action: { type: 'SELECT_SLOT', time: s } })),
+          { label: 'Change date', action: { type: 'CHANGE_DATE' } },
+          { label: 'Cancel', action: { type: 'CANCEL' }, variant: 'danger' },
+        ],
+      };
+    }
+    upsertDialogueState(chatUser.id, { expecting: 'slot', booking: nextDraft });
+    return {
+      reply: 'Okay, what time would you prefer?',
+      buttons: [{ label: 'Cancel', action: { type: 'CANCEL' }, variant: 'danger' }],
+    };
+  }
+
+  // ── 6b. Booking State Machine ──────────────────────────────────────────────
+  if (cmd.intent === 'BOOK_APPOINTMENT') {
+    if (canonicalRole === 'lab') {
+      await writeChatAuditLog({
+        userId: chatUser.id,
+        role: canonicalRole,
+        userMessage: cmd.rawText || '[button:START_BOOKING]',
+        toolName: 'prepare_appointment',
+        toolArgs: {},
+        patientId: cmd.patientId || null,
+        status: 'denied',
+        path: cmd.path,
+        intent: 'BOOK_APPOINTMENT',
+      });
+      return {
+        reply: `Access denied. Role '${canonicalRole}' is not authorized to book appointments.`,
+        buttons: getMainButtons(canonicalRole),
+      };
+    }
+
+    // Typed booking NEVER auto-fills patient from lastPatientId
+    const draft = { ...(state?.booking || {}) };
+    if (cmd.patientId) {
+      const verified = await verifyPatientRecord(cmd.patientId);
+      if (!verified) {
+        return { reply: 'Patient record not found.', buttons: getMainButtons(canonicalRole) };
+      }
+      draft.patientId = verified.id;
+      draft.patientName = verified.name;
+      if (cmd.isFromPatientCard) draft.startedFromCard = true;
+    } else if (cmd.patientQuery) {
+      const patResolved = await resolvePatients(cmd.patientQuery);
+      if (patResolved.status === 'none') {
+        upsertDialogueState(chatUser.id, { expecting: 'patient', booking: draft });
+        return {
+          reply: `No patient found matching **${cmd.patientQuery}**. Please type a valid patient name or Cancel.`,
+          buttons: [{ label: 'Cancel', action: { type: 'CANCEL' }, variant: 'danger' }],
+        };
+      }
+      if (patResolved.status === 'multiple') {
+        const candidates = patResolved.matches.map((p) => ({
+          id: p.id,
+          label: `${p.name} (${p.dob ? formatDisplayDate(p.dob) : `Age ${p.age}`})`,
+          type: 'patient' as const,
+        }));
+        upsertDialogueState(chatUser.id, {
+          expecting: 'patient',
+          candidateList: candidates,
+          booking: draft,
+        });
+        const listText = candidates.map((c, i) => `${i + 1}. **${c.label}**`).join('\n');
+        return {
+          reply: `Found ${candidates.length} patients matching **${cmd.patientQuery}**. Select one below or type its number:\n${listText}`,
+          buttons: [
+            ...candidates.map((c) => ({
+              label: c.label,
+              action: { type: 'SELECT_PATIENT', patientId: c.id },
+            })),
+            { label: 'Cancel', action: { type: 'CANCEL' }, variant: 'danger' },
+          ],
+        };
+      }
+      draft.patientId = patResolved.matches[0].id;
+      draft.patientName = patResolved.matches[0].name;
+    }
+
+    if (cmd.date) {
+      const todayIso = parseDateIST('today')!;
+      if (cmd.date < todayIso) {
+        upsertDialogueState(chatUser.id, { expecting: 'date', booking: draft });
+        return {
+          reply: `Cannot book for a past date (${formatDisplayDate(cmd.date)}). Please choose today or a future date.`,
+          buttons: [
+            { label: `Today (${formatDisplayDate(todayIso)})`, action: { type: 'SELECT_DATE', date: todayIso } },
+            { label: 'Cancel', action: { type: 'CANCEL' }, variant: 'danger' },
+          ],
+        };
+      }
+      if (draft.date && draft.date !== cmd.date) {
+        delete draft.time;
+        delete draft.availableSlots;
+      }
+      draft.date = cmd.date;
+    }
+    if (cmd.time) draft.time = cmd.time;
+
+    if (cmd.doctorId) {
+      const verifiedDoc = await verifyDoctorRecord(cmd.doctorId);
+      if (!verifiedDoc) {
+        return { reply: 'Selected doctor was not found.', buttons: getMainButtons(canonicalRole) };
+      }
+      if (draft.doctorId && draft.doctorId !== verifiedDoc.id) {
+        delete draft.time;
+        delete draft.availableSlots;
+      }
+      draft.doctorId = verifiedDoc.id;
+      draft.doctorName = verifiedDoc.name;
+      upsertDialogueState(chatUser.id, { lastDoctorId: verifiedDoc.id, lastDoctorName: verifiedDoc.name });
+    } else if (cmd.doctorQuery) {
+      const docResolved = await resolveDoctors(cmd.doctorQuery);
+      if (docResolved.status === 'none') {
+        upsertDialogueState(chatUser.id, { expecting: 'doctor', booking: draft });
+        return {
+          reply: `No active doctor found matching **${cmd.doctorQuery}**. Please type a doctor's name or Cancel.`,
+          buttons: [{ label: 'Cancel', action: { type: 'CANCEL' }, variant: 'danger' }],
+        };
+      }
+      if (docResolved.status === 'multiple') {
+        const candidates = docResolved.matches.map((d) => ({
+          id: d.id,
+          label: `${d.name} (${d.department})`,
+          type: 'doctor' as const,
+        }));
+        upsertDialogueState(chatUser.id, {
+          expecting: 'doctor',
+          candidateList: candidates,
+          booking: draft,
+        });
+        return {
+          reply: `Found multiple doctors matching **${cmd.doctorQuery}**. Please choose one:`,
+          buttons: [
+            ...candidates.map((c) => ({
+              label: c.label,
+              action: { type: 'SELECT_DOCTOR', doctorId: c.id },
+            })),
+            { label: 'Cancel', action: { type: 'CANCEL' }, variant: 'danger' },
+          ],
+        };
+      }
+      draft.doctorId = docResolved.matches[0].id;
+      draft.doctorName = docResolved.matches[0].name;
+      upsertDialogueState(chatUser.id, { lastDoctorId: draft.doctorId, lastDoctorName: draft.doctorName });
+    }
+
+    // Check next missing step: doctor -> date -> patient -> slots
+    if (!draft.doctorId) {
+      const docsRes = await executeTool({
+        toolName: 'list_doctors',
+        args: {},
+        user: chatUser,
+        userMessage: cmd.rawText || '[button:START_BOOKING]',
+        path: cmd.path,
+        intent: 'BOOK_APPOINTMENT',
+      });
+      const activeDocs = Array.isArray(docsRes.data)
+        ? (docsRes.data as Array<Record<string, unknown>>).slice(0, 8)
+        : [];
+      const docCandidates = activeDocs.map((d) => ({
+        id: String(d.id),
+        label: `${d.name} (${d.department})`,
+        type: 'doctor' as const,
+      }));
+      upsertDialogueState(chatUser.id, {
+        expecting: 'doctor',
+        booking: draft,
+        candidateList: docCandidates.length > 0 ? docCandidates : undefined,
+      });
+      return {
+        reply: 'Which doctor would you like to book with? Choose a doctor below or type their name.',
+        buttons: [
+          ...docCandidates.map((c) => ({
+            label: c.label,
+            action: { type: 'SELECT_DOCTOR', doctorId: c.id },
+          })),
+          { label: 'Cancel', action: { type: 'CANCEL' }, variant: 'danger' },
+        ],
+      };
+    }
+    if (!draft.date) {
+      upsertDialogueState(chatUser.id, { expecting: 'date', booking: draft });
+      const todayIso = parseDateIST('today')!;
+      const tmrwIso = parseDateIST('tomorrow')!;
+      return {
+        reply: `Booking with **${draft.doctorName}**. Which date would you like?`,
+        buttons: [
+          { label: `Today (${formatDisplayDate(todayIso)})`, action: { type: 'SELECT_DATE', date: todayIso } },
+          { label: `Tomorrow (${formatDisplayDate(tmrwIso)})`, action: { type: 'SELECT_DATE', date: tmrwIso } },
+          { label: 'Change doctor', action: { type: 'CHANGE_DOCTOR' } },
+          { label: 'Cancel', action: { type: 'CANCEL' }, variant: 'danger' },
+        ],
+      };
+    }
+    if (!draft.patientId) {
+      upsertDialogueState(chatUser.id, { expecting: 'patient', booking: draft });
+      return {
+        reply: `Booking with **${draft.doctorName}** on **${formatDisplayDate(draft.date)}**. Which patient is this appointment for?`,
+        buttons: [
+          { label: 'Change date', action: { type: 'CHANGE_DATE' } },
+          { label: 'Change doctor', action: { type: 'CHANGE_DOCTOR' } },
+          { label: 'Cancel', action: { type: 'CANCEL' }, variant: 'danger' },
+        ],
+      };
+    }
+
+    // All basic slots present — check available slots
+    const slotsRes = await executeTool({
+      toolName: 'get_available_slots',
+      args: { doctor_id: draft.doctorId, date: draft.date },
+      user: chatUser,
+      userMessage: cmd.rawText || '[button:BOOK_APPOINTMENT]',
+      path: cmd.path,
+      intent: 'BOOK_APPOINTMENT',
+      namesToMask: [draft.patientName || '', draft.doctorName || ''],
+    });
+
+    const slotsData = (slotsRes.data as Record<string, unknown>) || {};
+    const freeSlots = Array.isArray(slotsData.availableSlots)
+      ? (slotsData.availableSlots as string[])
+      : [];
+
+    if (freeSlots.length === 0) {
+      const todayIso = parseDateIST('today')!;
+      const tmrwIso = parseDateIST('tomorrow')!;
+      upsertDialogueState(chatUser.id, { expecting: 'date', booking: { ...draft, date: undefined, time: undefined, availableSlots: undefined } });
+      return {
+        reply: `No free slots are available for **${draft.doctorName}** on **${formatDisplayDate(draft.date)}**. Please pick another date.`,
+        buttons: [
+          { label: `Today (${formatDisplayDate(todayIso)})`, action: { type: 'SELECT_DATE', date: todayIso } },
+          { label: `Tomorrow (${formatDisplayDate(tmrwIso)})`, action: { type: 'SELECT_DATE', date: tmrwIso } },
+          { label: 'Change doctor', action: { type: 'CHANGE_DOCTOR' } },
+          { label: 'Cancel', action: { type: 'CANCEL' }, variant: 'danger' },
+        ],
+      };
+    }
+
+    if (!draft.time || !freeSlots.includes(draft.time)) {
+      const unavailableNotice = draft.time
+        ? `The time **${formatDisplayTime(draft.time)}** is not available. `
+        : '';
+      const offset = Math.min(cmd.slotOffset || 0, Math.max(0, freeSlots.length - 1));
+      const shownSlots = freeSlots.slice(offset, offset + 8);
+      const hasMore = offset + 8 < freeSlots.length;
+      upsertDialogueState(chatUser.id, {
+        expecting: 'slot',
+        booking: { ...draft, time: undefined, availableSlots: freeSlots },
+        candidateList: shownSlots.map((s) => ({
+          id: s,
+          label: formatDisplayTime(s),
+          type: 'slot' as const,
+          value: s,
+        })),
+      });
+      return {
+        reply: `${unavailableNotice}Available slots for **${draft.doctorName}** on **${formatDisplayDate(draft.date)}** for **${draft.patientName}** (${offset + 1}-${offset + shownSlots.length} of ${freeSlots.length}):`,
+        buttons: [
+          ...shownSlots.map((s) => ({
+            label: formatDisplayTime(s),
+            action: { type: 'SELECT_SLOT', time: s },
+          })),
+          ...(hasMore
+            ? [{ label: 'More times', action: { type: 'MORE_SLOTS', offset: offset + 8 } }]
+            : []),
+          { label: 'Change date', action: { type: 'CHANGE_DATE' } },
+          { label: 'Change doctor', action: { type: 'CHANGE_DOCTOR' } },
+          { label: 'Cancel', action: { type: 'CANCEL' }, variant: 'danger' },
+        ],
+      };
+    }
+
+    // Prepare appointment
+    const prepRes = await executeTool({
+      toolName: 'prepare_appointment',
+      args: {
+        patient_id: draft.patientId,
+        doctor_id: draft.doctorId,
+        date: draft.date,
+        time: draft.time,
+      },
+      user: chatUser,
+      userMessage: cmd.rawText || '[button:SELECT_SLOT]',
+      path: cmd.path,
+      intent: 'BOOK_APPOINTMENT',
+      namesToMask: [draft.patientName || '', draft.doctorName || ''],
+    });
+
+    if (prepRes.denied || prepRes.error) {
+      return {
+        reply: prepRes.error || 'Could not prepare appointment.',
+        buttons: [{ label: 'Cancel', action: { type: 'CANCEL' }, variant: 'danger' }],
+      };
+    }
+
+    clearBookingState(chatUser.id);
+    return {
+      reply: `Appointment prepared for **${draft.patientName}** with **${draft.doctorName}** on **${formatDisplayDate(draft.date)}** at **${formatDisplayTime(draft.time)}**. Please press **Confirm** below to finalize.`,
+      pendingAction: prepRes.pendingAction,
+    };
+  }
+
+  // ── 7. Patient Clinical & Summary Intents ──────────────────────────────────
+  let targetPatientId = cmd.patientId;
+  let targetPatientName: string | undefined;
+
+  if (targetPatientId) {
+    const verified = await verifyPatientRecord(targetPatientId);
+    if (!verified) {
+      return {
+        reply: 'Patient record not found. Please search for the patient again.',
+        buttons: getMainButtons(canonicalRole),
+      };
+    }
+    targetPatientName = verified.name;
+    upsertDialogueState(chatUser.id, {
+      lastPatientId: verified.id,
+      lastPatientName: verified.name,
+      expecting: null,
+    });
+  } else if (cmd.patientQuery) {
+    const resolved = await resolvePatients(cmd.patientQuery);
+    if (resolved.status === 'none') {
+      return {
+        reply: `No patients found matching **${cmd.patientQuery}**.`,
+        buttons: getMainButtons(canonicalRole),
+      };
+    }
+    if (resolved.status === 'multiple') {
+      const candidates = resolved.matches.map((p) => ({
+        id: p.id,
+        label: `${p.name} (${p.dob ? formatDisplayDate(p.dob) : `Age ${p.age}`})`,
+        type: 'patient' as const,
+      }));
+      upsertDialogueState(chatUser.id, {
+        expecting: 'patient',
+        candidateList: candidates,
+      });
+      return {
+        reply: `Found ${candidates.length} patients matching **${cmd.patientQuery}**. Please select one:`,
+        buttons: candidates.map((c) => ({
+          label: c.label,
+          action: { type: 'SELECT_PATIENT', patientId: c.id },
+        })),
+      };
+    }
+    targetPatientId = resolved.matches[0].id;
+    targetPatientName = resolved.matches[0].name;
+    upsertDialogueState(chatUser.id, {
+      lastPatientId: targetPatientId,
+      lastPatientName: targetPatientName,
+      expecting: null,
+    });
+  } else if (state?.lastPatientId) {
+    // Follow-up without name uses lastPatientId from dialogueState
+    targetPatientId = state.lastPatientId;
+    targetPatientName = state.lastPatientName || 'Patient';
+  } else {
+    upsertDialogueState(chatUser.id, { expecting: 'patient' });
+    return {
+      reply: 'Which patient would you like me to check? Please type the patient name.',
+      buttons: [{ label: 'Cancel', action: { type: 'CANCEL' }, variant: 'danger' }],
+    };
+  }
+
+  const patientName = targetPatientName || 'Patient';
+
+  if (cmd.intent === 'PATIENT_SUMMARY') {
+    const res = await executeTool({
+      toolName: 'get_patient_summary',
+      args: { patient_id: targetPatientId },
+      user: chatUser,
+      userMessage: cmd.rawText || '[button:SELECT_PATIENT]',
+      path: cmd.path,
+      intent: 'PATIENT_SUMMARY',
+      namesToMask: [patientName],
+    });
+    if (res.denied || res.error || !res.data) {
+      return { reply: res.error || 'Patient not found.', buttons: getMainButtons(canonicalRole) };
+    }
+    return formatPatientCard(res.data as Record<string, unknown>, canonicalRole);
+  }
+
+  if (cmd.intent === 'GET_VITALS') {
+    const res = await executeTool({
+      toolName: 'get_patient_vitals',
+      args: { patient_id: targetPatientId },
+      user: chatUser,
+      userMessage: cmd.rawText || '[button:VIEW_VITALS]',
+      path: cmd.path,
+      intent: 'GET_VITALS',
+      namesToMask: [patientName],
+    });
+    if (res.denied || res.error) {
+      return { reply: res.error || 'Unable to fetch vitals.', buttons: getPatientCardButtons(targetPatientId, canonicalRole) };
+    }
+    return formatVitals(patientName, targetPatientId, (res.data as Array<Record<string, unknown>>) || [], canonicalRole);
+  }
+
+  if (cmd.intent === 'GET_ALLERGIES') {
+    const res = await executeTool({
+      toolName: 'get_patient_allergies',
+      args: { patient_id: targetPatientId },
+      user: chatUser,
+      userMessage: cmd.rawText || '[button:VIEW_ALLERGIES]',
+      path: cmd.path,
+      intent: 'GET_ALLERGIES',
+      namesToMask: [patientName],
+    });
+    if (res.denied || res.error) {
+      return { reply: res.error || 'Unable to fetch allergies.', buttons: getPatientCardButtons(targetPatientId, canonicalRole) };
+    }
+    return formatAllergies(patientName, targetPatientId, (res.data as Array<Record<string, unknown>>) || [], canonicalRole);
+  }
+
+  if (cmd.intent === 'GET_VISITS') {
+    const res = await executeTool({
+      toolName: 'get_patient_visits',
+      args: { patient_id: targetPatientId },
+      user: chatUser,
+      userMessage: cmd.rawText || '[button:VIEW_VISITS]',
+      path: cmd.path,
+      intent: 'GET_VISITS',
+      namesToMask: [patientName],
+    });
+    if (res.denied || res.error) {
+      return { reply: res.error || 'Unable to fetch visits.', buttons: getPatientCardButtons(targetPatientId, canonicalRole) };
+    }
+    return formatVisits(patientName, targetPatientId, (res.data as Array<Record<string, unknown>>) || [], canonicalRole);
+  }
+
+  if (cmd.intent === 'GET_CHIEF_COMPLAINT') {
+    const res = await executeTool({
+      toolName: 'get_chief_complaint',
+      args: { patient_id: targetPatientId, ...(cmd.date ? { date: cmd.date } : {}) },
+      user: chatUser,
+      userMessage: cmd.rawText || '[button:VIEW_CHIEF_COMPLAINT]',
+      path: cmd.path,
+      intent: 'GET_CHIEF_COMPLAINT',
+      namesToMask: [patientName],
+    });
+    if (res.denied || res.error) {
+      return { reply: res.error || 'Unable to fetch chief complaint.', buttons: getPatientCardButtons(targetPatientId, canonicalRole) };
+    }
+    return formatChiefComplaint(patientName, targetPatientId, res.data as ChiefComplaintResult, canonicalRole);
+  }
+
+  return {
+    reply: 'How can I help you?',
+    buttons: getMainButtons(canonicalRole),
+  };
+}
+

@@ -1,0 +1,25 @@
+{
+  "departments": [
+    "cardiology",
+    "dental",
+    "dentistry",
+    "general medicine",
+    "orthopedics",
+    "pediatrics",
+    "dermatology",
+    "neurology",
+    "gynecology",
+    "ent",
+    "ophthalmology",
+    "psychiatry",
+    "urology",
+    "pulmonology",
+    "gastroenterology",
+    "oncology",
+    "nephrology",
+    "endocrinology",
+    "radiology",
+    "emergency"
+  ]
+}
+

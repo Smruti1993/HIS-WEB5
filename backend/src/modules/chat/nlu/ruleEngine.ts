@@ -1,0 +1,293 @@
+/**
+ * nlu/ruleEngine.ts
+ *
+ * Phase 1 deterministic parser: parseText(text, context) -> { intent, entities }
+ * Entities are always plain text spans (never database IDs).
+ *
+ * Slot-first rule:
+ *  If context.expecting is set (patient/doctor/date/slot), short replies
+ *  ("ramesh sharma", "2", "4:30pm", "the second one") are interpreted as
+ *  that expected slot BEFORE treating them as a new request.
+ */
+import { DialogueState } from './dialogueState';
+import { parseDateIST, parseTime24 } from './dateTimeParser';
+
+export type IntentType =
+  | 'SEARCH_PATIENT'
+  | 'PATIENT_SUMMARY'
+  | 'GET_VITALS'
+  | 'GET_ALLERGIES'
+  | 'GET_VISITS'
+  | 'GET_CHIEF_COMPLAINT'
+  | 'LIST_DOCTORS'
+  | 'AVAILABLE_SLOTS'
+  | 'TODAY_APPOINTMENTS'
+  | 'DASHBOARD_STATS'
+  | 'BOOK_APPOINTMENT'
+  | 'CHANGE_BOOKING_FIELD'
+  | 'SELECT_CANDIDATE'
+  | 'SLOT_REPLY'
+  | 'CANCEL'
+  | 'GREETING'
+  | 'HELP'
+  | 'UNKNOWN';
+
+export interface ParsedEntities {
+  patient?: string;
+  doctor?: string;
+  department?: string;
+  date?: string; // plain text span or normalized date
+  time?: string; // plain text span or normalized time
+  ordinalIndex?: number; // 0-based index for "2", "the second one"
+  slotText?: string;
+  changeField?: 'doctor' | 'date' | 'patient' | 'time';
+}
+
+export interface ParsedResult {
+  intent: IntentType;
+  entities: ParsedEntities;
+  confidence: number;
+}
+
+const ORDINAL_MAP: Record<string, number> = {
+  '1': 0, first: 0, '1st': 0, one: 0,
+  '2': 1, second: 1, '2nd': 1, two: 1,
+  '3': 2, third: 2, '3rd': 2, three: 2,
+  '4': 3, fourth: 3, '4th': 3, four: 3,
+  '5': 4, fifth: 4, '5th': 4, five: 4,
+};
+
+function parseOrdinal(text: string): number | null {
+  const clean = text.trim().toLowerCase().replace(/^the\s+/, '').replace(/\s+one$/, '');
+  if (clean in ORDINAL_MAP) {
+    return ORDINAL_MAP[clean];
+  }
+  const numMatch = clean.match(/^#?([1-9]\d?)$/);
+  if (numMatch) {
+    return Number(numMatch[1]) - 1;
+  }
+  return null;
+}
+
+function cleanNameSpan(raw: string): string {
+  return raw
+    .replace(/\b(today|tomorrow|tmrw|tmr|please|pls|now|for me|details|info)\b/gi, '')
+    .replace(/[?.!,]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isLikelyNewFullCommand(lower: string): boolean {
+  return /^(search|find|list|show|get|book|schedule|today|dashboard|hi|hello|help|cancel|allergies|vitals|visits|chief\s+complaint)\b/.test(
+    lower
+  ) && lower.split(/\s+/).length >= 2;
+}
+
+export function parseText(rawText: string, context?: DialogueState | null): ParsedResult {
+  const text = (rawText || '').trim();
+  const lower = text.toLowerCase().replace(/\s+/g, ' ');
+
+  if (!text) {
+    return { intent: 'UNKNOWN', entities: {}, confidence: 0 };
+  }
+
+  // 1. Global control intents always win
+  if (/^(cancel|stop|abort|nevermind|never mind|exit|quit|reset)\b/.test(lower)) {
+    return { intent: 'CANCEL', entities: {}, confidence: 1.0 };
+  }
+
+  if (/^(hi|hello|hey|good morning|good afternoon|good evening)\b[!. ]*$/.test(lower)) {
+    return { intent: 'GREETING', entities: {}, confidence: 1.0 };
+  }
+
+  if (/^(help|what can you do|commands|menu|\?)\b/.test(lower)) {
+    return { intent: 'HELP', entities: {}, confidence: 1.0 };
+  }
+
+  // 2. Mid-flow booking field changes & slot-first interpretation
+  if (context?.booking || context?.expecting) {
+    // Allow mid-flow changes: "change doctor", "change date", "change patient", "change time"
+    const changeMatch = lower.match(/\b(?:change|switch|different|edit|update)\s+(doctor|dr|date|day|patient|time|slot)\b/);
+    if (changeMatch) {
+      const rawField = changeMatch[1];
+      const changeField =
+        rawField === 'dr' || rawField === 'doctor'
+          ? 'doctor'
+          : rawField === 'day' || rawField === 'date'
+          ? 'date'
+          : rawField === 'patient'
+          ? 'patient'
+          : 'time';
+      return {
+        intent: 'CHANGE_BOOKING_FIELD',
+        entities: { changeField },
+        confidence: 0.95,
+      };
+    }
+  }
+
+  if (context?.expecting) {
+    const ord = parseOrdinal(lower);
+    if (ord !== null) {
+      return {
+        intent: 'SELECT_CANDIDATE',
+        entities: { ordinalIndex: ord, slotText: text },
+        confidence: 0.95,
+      };
+    }
+
+    if (context.expecting === 'slot') {
+      const t = parseTime24(lower);
+      if (t) {
+        return {
+          intent: 'SLOT_REPLY',
+          entities: { time: t, slotText: text },
+          confidence: 0.95,
+        };
+      }
+    }
+
+    if (context.expecting === 'date' || (context.booking && !isLikelyNewFullCommand(lower) && parseDateIST(lower) && text.split(/\s+/).length <= 3)) {
+      const d = parseDateIST(lower);
+      if (d) {
+        return {
+          intent: 'SLOT_REPLY',
+          entities: { date: d, slotText: text },
+          confidence: 0.95,
+        };
+      }
+    }
+
+    if (
+      (context.expecting === 'patient' || context.expecting === 'doctor') &&
+      !isLikelyNewFullCommand(lower) &&
+      text.split(/\s+/).length <= 4
+    ) {
+      const cleaned = cleanNameSpan(text.replace(/^(dr\.?\s+)/i, ''));
+      if (cleaned.length >= 2) {
+        return {
+          intent: 'SLOT_REPLY',
+          entities:
+            context.expecting === 'patient'
+              ? { patient: cleaned, slotText: text }
+              : { doctor: cleaned, slotText: text },
+          confidence: 0.9,
+        };
+      }
+    }
+  }
+
+  // Extract any inline date/time spans for full sentences
+  const inlineDate = parseDateIST(lower) || undefined;
+  const inlineTime = parseTime24(lower) || undefined;
+
+  // 3. Book appointment: "book appointment for today for doctor sm"
+  if (/\b(book|schedule|make|fix)\b.*\b(appointment|appt|slot|visit)\b/.test(lower)) {
+    const entities: ParsedEntities = { date: inlineDate, time: inlineTime };
+    const docMatch = lower.match(/\b(?:with|for)?\s*(?:dr\.?|doctor)\s+([a-z0-9.\s]+?)(?:\s+(?:on|at|for|today|tomorrow|tmrw)\b|$)/i);
+    if (docMatch?.[1]) {
+      const d = cleanNameSpan(docMatch[1]);
+      if (d.length >= 2) entities.doctor = d;
+    }
+    const patMatch = lower.match(/\b(?:patient)\s+([a-z0-9.\s]+?)(?:\s+(?:with|for|on|at|today|tomorrow|tmrw|dr|doctor)\b|$)/i);
+    if (patMatch?.[1]) {
+      const p = cleanNameSpan(patMatch[1]);
+      if (p.length >= 2) entities.patient = p;
+    }
+    return { intent: 'BOOK_APPOINTMENT', entities, confidence: 0.92 };
+  }
+
+  // 4. Today appointments & Dashboard stats
+  if (/\b(today'?s?|today)\s+(appointments?|appts?|schedule)\b|\bhow many appointments\b/.test(lower)) {
+    return { intent: 'TODAY_APPOINTMENTS', entities: { date: inlineDate }, confidence: 0.95 };
+  }
+
+  if (/\b(dashboard|stats|statistics|summary|overview|how many patients)\b/.test(lower) && !/\bpatient\s+[a-z]{2,}/.test(lower)) {
+    return { intent: 'DASHBOARD_STATS', entities: {}, confidence: 0.92 };
+  }
+
+  // 5. Available slots ("show me all available slots for this doctor", "free slots for dr sm tomorrow")
+  //    MUST run before LIST_DOCTORS so "show ... slots ... doctor" is not treated as list_doctors!
+  if (/\b(available\s+slots?|free\s+slots?|time\s+slots?|slots?|availability)\b/.test(lower)) {
+    const entities: ParsedEntities = { ...(inlineDate ? { date: inlineDate } : {}) };
+    if (!/\b(this|that|same)\s+doctor\b/.test(lower)) {
+      const docMatch = lower.match(/\b(?:for|of|with)\s+(?:dr\.?|doctor)\s+([a-z0-9.\s]+?)(?:\s+(?:on|for|today|tomorrow|tmrw)\b|$)/i);
+      if (docMatch?.[1]) {
+        const d = cleanNameSpan(docMatch[1]);
+        if (d.length >= 2) entities.doctor = d;
+      }
+    }
+    return { intent: 'AVAILABLE_SLOTS', entities, confidence: 0.94 };
+  }
+
+  // 6. List doctors ("list doctors in dental", "list active doctors")
+  if (/\b(list|show|find|which|active|all)\b.*\b(doctors?|drs?)\b/.test(lower) || /^doctors?\b/.test(lower)) {
+    const deptMatch = lower.match(/\b(?:in|from|for|dept|department)\s+([a-z\s]+?)$/i);
+    const department = deptMatch?.[1] ? cleanNameSpan(deptMatch[1]) : undefined;
+    return {
+      intent: 'LIST_DOCTORS',
+      entities: department ? { department } : {},
+      confidence: 0.92,
+    };
+  }
+
+  // 6. Follow-ups without a patient name ("and his allergies?", "his vitals", "their visits")
+  if (/\b(his|her|their|same patient|that patient)\b/.test(lower) || /^(and\s+)?(vitals?|bp|blood pressure|allergies?|allergy|visits?|visit history|chief complaint|complaints?)\??$/.test(lower)) {
+    if (/\b(vitals?|bp|blood pressure|temp|spo2|pulse)\b/.test(lower)) {
+      return { intent: 'GET_VITALS', entities: {}, confidence: 0.9 };
+    }
+    if (/\b(allergies?|allergy)\b/.test(lower)) {
+      return { intent: 'GET_ALLERGIES', entities: {}, confidence: 0.9 };
+    }
+    if (/\b(visits?|history)\b/.test(lower)) {
+      return { intent: 'GET_VISITS', entities: {}, confidence: 0.9 };
+    }
+    if (/\b(chief\s+complaint|complaint|symptoms?)\b/.test(lower)) {
+      return { intent: 'GET_CHIEF_COMPLAINT', entities: { date: inlineDate }, confidence: 0.9 };
+    }
+  }
+
+  // 7. Patient clinical intents with name
+  const extractTargetName = (pattern: RegExp): string | undefined => {
+    const m = lower.match(pattern);
+    if (!m?.[1]) return undefined;
+    const cleaned = cleanNameSpan(m[1].replace(/^(patient|pt)\s+/i, ''));
+    return cleaned.length >= 2 ? cleaned : undefined;
+  };
+
+  if (/\b(vitals?|bp|blood pressure|spo2|pulse|temperature)\b/.test(lower)) {
+    const patient = extractTargetName(/\b(?:of|for|patient)\s+([a-z0-9.\s]+)$/i);
+    return { intent: 'GET_VITALS', entities: patient ? { patient } : {}, confidence: 0.92 };
+  }
+
+  if (/\b(allergies?|allergy|allergic)\b/.test(lower)) {
+    const patient = extractTargetName(/\b(?:of|for|patient)\s+([a-z0-9.\s]+)$/i);
+    return { intent: 'GET_ALLERGIES', entities: patient ? { patient } : {}, confidence: 0.92 };
+  }
+
+  if (/\b(chief\s+complaint|complaint|symptoms?)\b/.test(lower)) {
+    const patient = extractTargetName(/\b(?:of|for|patient)\s+([a-z0-9.\s]+)$/i);
+    return {
+      intent: 'GET_CHIEF_COMPLAINT',
+      entities: { ...(patient ? { patient } : {}), ...(inlineDate ? { date: inlineDate } : {}) },
+      confidence: 0.92,
+    };
+  }
+
+  if (/\b(visits?|visit history|appointments?)\b/.test(lower)) {
+    const patient = extractTargetName(/\b(?:of|for|patient)\s+([a-z0-9.\s]+)$/i);
+    return { intent: 'GET_VISITS', entities: patient ? { patient } : {}, confidence: 0.9 };
+  }
+
+  // 8. Patient search ("patient sm", "find ramesh", "search patient ramesh")
+  const searchMatch = lower.match(/^(?:search\s+patient|find\s+patient|look\s*up\s+patient|patient|search|find|lookup)\s+(.+)$/i);
+  if (searchMatch?.[1]) {
+    const patient = cleanNameSpan(searchMatch[1]);
+    if (patient.length >= 2) {
+      return { intent: 'SEARCH_PATIENT', entities: { patient }, confidence: 0.92 };
+    }
+  }
+
+  return { intent: 'UNKNOWN', entities: {}, confidence: 0.1 };
+}
+

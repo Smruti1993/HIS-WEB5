@@ -7,6 +7,7 @@
  * Non-admins see limited summary counts.
  */
 import { supabaseAdmin } from '../../../lib/supabase';
+import { normalizeRole } from '../roleUtils';
 
 export interface DashboardStatsOptions {
   role: string;
@@ -21,8 +22,8 @@ export function getTodayIST(): string {
 export async function getDashboardStats(options: DashboardStatsOptions): Promise<Record<string, unknown>> {
   const { role } = options;
   const today = getTodayIST();
-  const normalizedRole = (role || '').toLowerCase();
-  const isAdmin = normalizedRole === 'admin' || normalizedRole === 'administrator';
+  const normalizedRole = normalizeRole(role);
+  const isAdmin = normalizedRole === 'administrator';
 
   try {
     // 1. Total Patients Count

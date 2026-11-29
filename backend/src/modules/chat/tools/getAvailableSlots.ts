@@ -52,36 +52,94 @@ export async function getAvailableSlots(options: GetAvailableSlotsOptions): Prom
 
   const doctorName = `Dr. ${doctor.first_name || ''} ${doctor.last_name || ''}`.trim();
 
-  // 2. Determine Day of Week in Asia/Kolkata
+  // 2. Determine Day of Week in Asia/Kolkata (both 0-6 integer and name)
   const [year, month, day] = cleanDate.split('-').map(Number);
   // Construct noon UTC Date to avoid any timezone day boundary drift
   const targetDate = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+  const dayIndex = targetDate.getUTCDay(); // 0=Sunday..6=Saturday
   const dayOfWeek = targetDate.toLocaleDateString('en-US', {
     weekday: 'long',
     timeZone: 'Asia/Kolkata',
   });
 
-  // 3. Fetch Doctor's Availability for this day of week
-  const { data: availabilities, error: availErr } = await supabaseAdmin
-    .from('doctor_availability')
-    .select('start_time, end_time, slot_duration_minutes')
+  // 3. Check modern `doctor_schedules` first (used by Appointments calendar)
+  const { data: schedRows, error: schedErr } = await supabaseAdmin
+    .from('doctor_schedules')
+    .select('day_of_week, start_time, end_time, slot_type, slot_duration, is_active')
     .eq('doctor_id', doctorId)
-    .ilike('day_of_week', dayOfWeek);
+    .eq('is_active', true);
 
-  if (availErr) {
-    console.error('[getAvailableSlots] Availability query error:', availErr.message);
-    throw new Error(`Failed to check doctor schedule: ${availErr.message}`);
+  if (schedErr) {
+    console.warn('[getAvailableSlots] doctor_schedules query warning:', schedErr.message);
   }
 
-  if (!availabilities || availabilities.length === 0) {
-    return {
-      doctorId,
-      doctorName,
-      date: cleanDate,
-      dayOfWeek,
-      availableSlots: [],
-      message: `${doctorName} does not have clinic hours scheduled on ${dayOfWeek}s.`,
-    };
+  let allSlots: string[] = [];
+
+  if (schedRows && schedRows.length > 0) {
+    // Doctor uses `doctor_schedules`
+    const daySlots = schedRows.filter(
+      (s: any) =>
+        (Number(s.day_of_week) === dayIndex ||
+          String(s.day_of_week).trim().toLowerCase() === dayOfWeek.toLowerCase()) &&
+        (!s.slot_type || String(s.slot_type).toLowerCase() === 'available')
+    );
+
+    if (daySlots.length === 0) {
+      return {
+        doctorId,
+        doctorName,
+        date: cleanDate,
+        dayOfWeek,
+        availableSlots: [],
+        message: `${doctorName} does not have clinic hours scheduled on ${dayOfWeek}s.`,
+      };
+    }
+
+    const slotSet = new Set<string>();
+    for (const s of daySlots) {
+      if (s.start_time) {
+        slotSet.add(String(s.start_time).slice(0, 5));
+      }
+    }
+    allSlots = Array.from(slotSet).sort();
+  } else {
+    // Fallback to legacy `doctor_availability` if no rows in `doctor_schedules`
+    const { data: allAvail, error: availErr } = await supabaseAdmin
+      .from('doctor_availability')
+      .select('day_of_week, start_time, end_time, slot_duration_minutes')
+      .eq('doctor_id', doctorId);
+
+    if (availErr) {
+      console.error('[getAvailableSlots] Availability query error:', availErr.message);
+      throw new Error(`Failed to check doctor schedule: ${availErr.message}`);
+    }
+
+    const availabilities = (allAvail || []).filter(
+      (b: any) =>
+        Number(b.day_of_week) === dayIndex ||
+        String(b.day_of_week).trim().toLowerCase() === dayOfWeek.toLowerCase()
+    );
+
+    if (availabilities.length === 0) {
+      return {
+        doctorId,
+        doctorName,
+        date: cleanDate,
+        dayOfWeek,
+        availableSlots: [],
+        message: `${doctorName} does not have clinic hours scheduled on ${dayOfWeek}s.`,
+      };
+    }
+
+    for (const block of availabilities) {
+      const startMin = parseTimeToMinutes(block.start_time || '09:00');
+      const endMin = parseTimeToMinutes(block.end_time || '17:00');
+      const step = Math.max(Number(block.slot_duration_minutes) || 15, 5);
+
+      for (let m = startMin; m + step <= endMin; m += step) {
+        allSlots.push(formatMinutesToTime(m));
+      }
+    }
   }
 
   // 4. Fetch booked appointments for this doctor on this date
@@ -105,20 +163,7 @@ export async function getAvailableSlots(options: GetAvailableSlotsOptions): Prom
     }
   });
 
-  // 5. Generate and filter slot list
-  const allSlots: string[] = [];
-
-  for (const block of availabilities) {
-    const startMin = parseTimeToMinutes(block.start_time || '09:00');
-    const endMin = parseTimeToMinutes(block.end_time || '17:00');
-    const step = Math.max(Number(block.slot_duration_minutes) || 15, 5);
-
-    for (let m = startMin; m + step <= endMin; m += step) {
-      allSlots.push(formatMinutesToTime(m));
-    }
-  }
-
-  // Filter out booked slots
+  // 5. Filter out booked slots
   let freeSlots = allSlots.filter((slot) => !bookedSet.has(slot));
 
   // If the requested date is today (IST), filter out past time slots

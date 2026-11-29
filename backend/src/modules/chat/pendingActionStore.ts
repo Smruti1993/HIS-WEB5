@@ -23,6 +23,7 @@ export interface PendingAction {
 }
 
 const store = new Map<string, PendingAction>();
+const consumedStore = new Map<string, number>(); // actionId -> consumedAt ms
 const ACTION_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 export function savePendingAction(
@@ -52,6 +53,33 @@ export function getPendingAction(actionId: string): PendingAction | null {
 
 export function deletePendingAction(actionId: string): void {
   store.delete(actionId);
+}
+
+/**
+ * Atomically retrieves and deletes a pending action on first use.
+ * Prevents concurrent double-confirmations from creating duplicate rows.
+ */
+export function consumePendingAction(actionId: string): PendingAction | null {
+  const action = store.get(actionId);
+  if (!action) return null;
+  store.delete(actionId);
+  consumedStore.set(actionId, Date.now() + ACTION_TTL_MS);
+
+  if (Date.now() > action.expiresAt) {
+    return null;
+  }
+
+  return action;
+}
+
+export function wasRecentlyConsumed(actionId: string): boolean {
+  const exp = consumedStore.get(actionId);
+  if (!exp) return false;
+  if (Date.now() > exp) {
+    consumedStore.delete(actionId);
+    return false;
+  }
+  return true;
 }
 
 export function purgeExpiredPendingActions(): void {

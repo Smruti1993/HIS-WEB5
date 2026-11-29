@@ -1,11 +1,10 @@
 /**
  * rateLimiter.ts
  *
- * In-memory sliding-window rate limiter per user.
- * Limit: 20 messages per minute per userId.
- *
- * ⚠️  PRODUCTION NOTE: In-memory rate limiting applies per-process.
- * In a multi-instance/clustered environment, use Redis (e.g. via ioredis or redis-rate-limiter).
+ * In-memory sliding-window rate limiter per user and request type.
+ * Limits:
+ *  - Typed text:   20 messages per minute per userId
+ *  - Button click: 60 actions  per minute per userId
  */
 
 interface RateLimitRecord {
@@ -14,46 +13,51 @@ interface RateLimitRecord {
 
 const userRequests = new Map<string, RateLimitRecord>();
 const WINDOW_MS = 60 * 1000; // 1 minute
-const MAX_REQUESTS_PER_WINDOW = 20;
+const MAX_TEXT_REQUESTS = 20;
+const MAX_ACTION_REQUESTS = 60;
 
-export function checkRateLimit(userId: string): { allowed: boolean; remaining: number; retryAfterSec?: number } {
+export function checkRateLimit(
+  userId: string,
+  kind: 'text' | 'action' = 'text'
+): { allowed: boolean; remaining: number; limit: number; retryAfterSec?: number } {
+  const limit = kind === 'action' ? MAX_ACTION_REQUESTS : MAX_TEXT_REQUESTS;
+  const key = `${userId}:${kind}`;
   const now = Date.now();
-  let record = userRequests.get(userId);
+  let record = userRequests.get(key);
 
   if (!record) {
     record = { timestamps: [] };
-    userRequests.set(userId, record);
+    userRequests.set(key, record);
   }
 
-  // Filter out timestamps outside the sliding window
   record.timestamps = record.timestamps.filter((ts) => now - ts < WINDOW_MS);
 
-  if (record.timestamps.length >= MAX_REQUESTS_PER_WINDOW) {
+  if (record.timestamps.length >= limit) {
     const oldestTimestamp = record.timestamps[0];
     const retryAfterSec = Math.ceil((oldestTimestamp + WINDOW_MS - now) / 1000);
     return {
       allowed: false,
       remaining: 0,
+      limit,
       retryAfterSec: Math.max(retryAfterSec, 1),
     };
   }
 
-  // Record this request
   record.timestamps.push(now);
 
   return {
     allowed: true,
-    remaining: MAX_REQUESTS_PER_WINDOW - record.timestamps.length,
+    remaining: limit - record.timestamps.length,
+    limit,
   };
 }
 
-// Periodically clean up idle users every 5 minutes to prevent memory leak
 setInterval(() => {
   const now = Date.now();
-  for (const [userId, record] of userRequests.entries()) {
+  for (const [key, record] of userRequests.entries()) {
     record.timestamps = record.timestamps.filter((ts) => now - ts < WINDOW_MS);
     if (record.timestamps.length === 0) {
-      userRequests.delete(userId);
+      userRequests.delete(key);
     }
   }
 }, 5 * 60 * 1000).unref();

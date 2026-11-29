@@ -7,6 +7,7 @@
  * Nurses, Doctors, Admins get full vitals (SpO2, weight, height, BMI, etc.).
  */
 import { supabaseAdmin } from '../../../lib/supabase';
+import { normalizeRole } from '../roleUtils';
 
 export interface GetPatientVitalsOptions {
   patientId: string;
@@ -67,7 +68,7 @@ export async function getPatientVitals(options: GetPatientVitalsOptions): Promis
     return [];
   }
 
-  const normalizedRole = (role || '').toLowerCase();
+  const normalizedRole = normalizeRole(role);
   const isReceptionist = normalizedRole === 'receptionist';
 
   return vitals.map((v: any) => {

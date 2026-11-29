@@ -1,25 +1,28 @@
 /**
  * useChatApi.ts
  *
- * Client-side communication hook for the AI Chat Assistant.
+ * Client-side communication hook for the Guided Assistant.
  * Connects to:
- *   POST /api/chat
+ *   POST /api/chat          ({ text?: string, action?: Record<string, unknown> })
  *   POST /api/chat/confirm-action
- *
- * Uses:
- *   getAuthToken() from supabaseClient
- *   BACKEND_URL from supabaseClient
  *
  * Keeps all conversation state strictly in memory (no localStorage).
  */
 import { useState, useCallback } from 'react';
 import { BACKEND_URL, getAuthToken } from '../../services/supabaseClient';
 
+export interface ChatButtonItem {
+  label: string;
+  action: Record<string, unknown>;
+  variant?: 'primary' | 'secondary' | 'danger';
+}
+
 export interface ChatMessageItem {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   timestamp: Date;
+  buttons?: ChatButtonItem[];
   pendingAction?: {
     actionId: string;
     patientName?: string;
@@ -41,20 +44,17 @@ export function useChatApi() {
     setError(null);
   }, []);
 
-  const sendMessage = useCallback(
-    async (text: string) => {
-      const trimmed = text.trim();
-      if (!trimmed || isLoading) return;
+  const postChat = useCallback(
+    async (payload: { text?: string; action?: Record<string, unknown> }, displayLabel: string) => {
+      if (!displayLabel || isLoading) return;
 
-      const userMessageId = `user_${Date.now()}`;
       const userMessage: ChatMessageItem = {
-        id: userMessageId,
+        id: `user_${Date.now()}`,
         role: 'user',
-        content: trimmed,
+        content: displayLabel,
         timestamp: new Date(),
       };
 
-      // In-memory update
       setMessages((prev) => [...prev, userMessage]);
       setIsLoading(true);
       setError(null);
@@ -63,19 +63,13 @@ export function useChatApi() {
         const token = await getAuthToken();
         const endpoint = `${BACKEND_URL}/api/chat`;
 
-        // Format history for the server
-        const historyPayload = [...messages, userMessage].map((m) => ({
-          role: m.role,
-          content: m.content,
-        }));
-
         const response = await fetch(endpoint, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ messages: historyPayload }),
+          body: JSON.stringify(payload),
         });
 
         if (response.status === 401) {
@@ -83,11 +77,11 @@ export function useChatApi() {
         }
 
         if (response.status === 429) {
-          throw new Error('The assistant is currently busy. Please wait a moment and try again.');
+          throw new Error('Rate limit exceeded. Please wait a moment and try again.');
         }
 
         if (response.status === 503) {
-          throw new Error('The AI Assistant is currently disabled by administrator.');
+          throw new Error('The AI Assistant is currently unavailable or disabled by administrator.');
         }
 
         if (!response.ok) {
@@ -102,12 +96,13 @@ export function useChatApi() {
           role: 'assistant',
           content: data.reply || 'No response received.',
           timestamp: new Date(),
+          buttons: Array.isArray(data.buttons) ? data.buttons : undefined,
           pendingAction: data.pendingAction,
         };
 
         setMessages((prev) => [...prev, assistantMessage]);
       } catch (err: any) {
-        console.error('[useChatApi] Error sending message:', err);
+        console.error('[useChatApi] Error sending request:', err);
         const errMsg = err.message || 'Network error occurred. Please try again.';
         setError(errMsg);
 
@@ -122,7 +117,23 @@ export function useChatApi() {
         setIsLoading(false);
       }
     },
-    [messages, isLoading]
+    [isLoading]
+  );
+
+  const sendMessage = useCallback(
+    async (text: string) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      await postChat({ text: trimmed }, trimmed);
+    },
+    [postChat]
+  );
+
+  const sendAction = useCallback(
+    async (action: Record<string, unknown>, label: string) => {
+      await postChat({ action }, label);
+    },
+    [postChat]
   );
 
   const confirmAction = useCallback(async (actionId: string): Promise<{ success: boolean; message: string }> => {
@@ -148,6 +159,11 @@ export function useChatApi() {
         };
       }
 
+      // Notify DataContext immediately so Doctor Workbench & Appointments Calendar update live
+      if (data.appointment && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('medicore:appointment-booked', { detail: data.appointment }));
+      }
+
       return {
         success: true,
         message: data.message || 'Appointment confirmed successfully!',
@@ -165,8 +181,8 @@ export function useChatApi() {
     isLoading,
     error,
     sendMessage,
+    sendAction,
     clearMessages,
     confirmAction,
   };
 }
-

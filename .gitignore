@@ -24,3 +24,9 @@ scratch/
 
 # Supabase temp files
 supabase/.temp/
+
+# ML Python environment & large intermediate files
+ml/.venv/
+**/__pycache__/
+ml/data/*.jsonl
+ml/artifacts/best_model.pt

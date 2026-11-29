@@ -1,0 +1,38 @@
+{
+  "train_first_names": [
+    "Ramesh", "Suresh", "Priya", "Ananya", "Vikram", "Deepak", "Kavita", "Neha", "Arjun", "Rohan",
+    "Meera", "Pooja", "Rahul", "Sanjay", "Sunita", "Amit", "Nisha", "Karan", "Swati", "Manish",
+    "Aarav", "Ishaan", "Diya", "Aditi", "Nikhil", "Siddharth", "Tanvi", "Varun", "Shreya", "Gaurav",
+    "John", "David", "Sarah", "Emily", "Michael", "Jessica", "Daniel", "Laura", "James", "Rachel",
+    "Mohammed", "Fatima", "Omar", "Aisha", "Tariq", "Zainab", "Hassan", "Mariam", "Yusuf", "Nadia",
+    "Aarti", "Bhavna", "Chetan", "Devika", "Esha", "Farhan", "Geeta", "Harish", "Indira", "Jatin",
+    "Komal", "Lakshmi", "Mohan", "Nandini", "Omkar", "Pallavi", "Qasim", "Ritu", "Sameer", "Tara",
+    "Uday", "Vandana", "Wasim", "Yash", "Zoya", "Alok", "Bina", "Chirag", "Divya", "Gopal"
+  ],
+  "train_last_names": [
+    "Sharma", "Verma", "Patel", "Gupta", "Nair", "Iyer", "Reddy", "Rao", "Das", "Bose",
+    "Mehta", "Joshi", "Kulkarni", "Deshmukh", "Singh", "Kaur", "Khan", "Ali", "Sheikh", "Ansari",
+    "Smith", "Johnson", "Williams", "Brown", "Jones", "Miller", "Davis", "Wilson", "Taylor", "Clark",
+    "Mishra", "Tripathi", "Pandey", "Tiwari", "Chauhan", "Yadav", "Banerjee", "Chatterjee", "Sen", "Roy",
+    "Pillai", "Menon", "Bhat", "Hegde", "Shetty", "Gowda", "Naidu", "Varma", "Kapoor", "Malhotra"
+  ],
+  "train_initials": [
+    "AK BM", "RK SP", "MK JP", "VS RN", "PK DS", "DK NV", "SK PT", "NK GR", "TR KL", "BM VR",
+    "AP", "SR", "MK", "DJ", "KV", "RP", "TS", "NM", "GK", "PL"
+  ],
+  "test_first_names": [
+    "Pranav", "Ritika", "Saurabh", "Anjali", "Vivek", "Kirti", "Mayank", "Shweta", "Tushar", "Sonali",
+    "Abhishek", "Madhuri", "Pankaj", "Seema", "Rajesh", "Archana", "Sumit", "Preeti", "Naveen", "Bharti",
+    "Oliver", "Sophia", "Liam", "Olivia", "Noah", "Emma", "Ethan", "Ava", "Lucas", "Mia",
+    "Imran", "Sana", "Bilal", "Hina", "Salman", "Ruksar", "Faisal", "Samina", "Arif", "Heena"
+  ],
+  "test_last_names": [
+    "Agarwal", "Bansal", "Chopra", "Dutta", "Ghosh", "Jain", "Khanna", "Lamba", "Madan", "Narang",
+    "Oberoi", "Parekh", "Qureshi", "Rathore", "Saxena", "Tandon", "Upadhyay", "Vyas", "Wadhwa", "Zaveri",
+    "Anderson", "Thomas", "Jackson", "White", "Harris", "Martin", "Thompson", "Garcia", "Martinez", "Robinson"
+  ],
+  "test_initials": [
+    "XY ZW", "PQ RS", "UV WX", "GH JK", "CD EF", "LM NO", "AB CD", "YZ", "WX", "QR"
+  ]
+}
+

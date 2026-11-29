@@ -1583,6 +1583,19 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     costPrice: r.cost_price !== undefined ? Number(r.cost_price) : 0,
   });
 
+  // Listen for appointments booked via the Guided Assistant so Doctor Workbench & Calendar update immediately
+  useEffect(() => {
+    const handleChatBooked = (ev: Event) => {
+      const customEv = ev as CustomEvent;
+      const raw = customEv.detail;
+      if (!raw || !raw.id) return;
+      const mapped = mapAptFromDb(raw);
+      setAppointments((prev) => (prev.some((a) => a.id === mapped.id) ? prev : [...prev, mapped]));
+    };
+    window.addEventListener('medicore:appointment-booked', handleChatBooked);
+    return () => window.removeEventListener('medicore:appointment-booked', handleChatBooked);
+  }, []);
+
   // --- Initial Fetch ---
 
   useEffect(() => {

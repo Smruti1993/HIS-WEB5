@@ -1,0 +1,10 @@
+text,expected_intent,expected_entities,context
+"show bp of ramesh sharma","GET_VITALS","PATIENT:ramesh sharma","expecting=none; last_patient=none"
+"and his allergies?","GET_ALLERGIES","","expecting=none; last_patient=Ramesh Sharma"
+"2","PICK_OPTION","","expecting=patient; last_patient=none"
+"ramesh sharma","FILL_PATIENT","PATIENT:ramesh sharma","expecting=patient; last_patient=none"
+"dr ahmed","FILL_DOCTOR","DOCTOR:ahmed","expecting=doctor; last_patient=none"
+"tomorrow","FILL_DATE","DATE:tomorrow","expecting=date; last_patient=none"
+"4:30pm","PICK_OPTION","TIME:4:30pm","expecting=slot; last_patient=Ramesh Sharma"
+"change date","CHANGE_DETAIL","","expecting=slot; last_patient=Ramesh Sharma"
+

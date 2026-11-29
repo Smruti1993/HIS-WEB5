@@ -15,16 +15,16 @@ import { useChatApi } from './useChatApi';
 import { ChatMessage } from './ChatMessage';
 
 const SUGGESTED_PROMPTS = [
-  'Show allergies for patient',
-  'Latest vitals of patient',
-  'How many appointments today?',
+  'Today appointments',
   'List active doctors',
+  'Patient SM',
+  'Help',
 ];
 
 export const ChatWidget: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [inputText, setInputText] = useState('');
-  const { messages, isLoading, error, sendMessage, clearMessages, confirmAction } = useChatApi();
+  const { messages, isLoading, error, sendMessage, sendAction, clearMessages, confirmAction } = useChatApi();
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -151,6 +151,8 @@ export const ChatWidget: React.FC = () => {
                   <ChatMessage
                     key={msg.id}
                     message={msg}
+                    isLoading={isLoading}
+                    onActionClick={sendAction}
                     onConfirmAction={confirmAction}
                   />
                 ))}
@@ -198,7 +200,7 @@ export const ChatWidget: React.FC = () => {
               </button>
             </div>
             <div className="flex justify-between items-center px-1 pt-1.5 text-[10px] text-slate-400">
-              <span>Powered by Gemini • Free tier</span>
+              <span>MediCore Guided Assistant • Local NLU</span>
               <span>Enter to send</span>
             </div>
           </div>

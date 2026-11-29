@@ -6,6 +6,7 @@
  * Queries employees and departments independently to avoid PostgREST foreign-key cache errors.
  */
 import { supabaseAdmin } from '../../../lib/supabase';
+import { normalizeRole } from '../roleUtils';
 
 export interface GetPatientVisitsOptions {
   patientId: string;
@@ -66,12 +67,11 @@ export async function getPatientVisits(options: GetPatientVisitsOptions): Promis
   }
 
   // Determine if role has clinical access
-  const normalizedRole = (role || '').toLowerCase();
+  const normalizedRole = normalizeRole(role);
   const hasClinicalAccess =
     normalizedRole === 'doctor' ||
     normalizedRole === 'nurse' ||
-    normalizedRole === 'administrator' ||
-    normalizedRole === 'admin';
+    normalizedRole === 'administrator';
 
   // If role is clinical, also fetch diagnoses for these appointments
   let diagnosesByAppointment: Record<string, string[]> = {};

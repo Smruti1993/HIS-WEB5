@@ -1,0 +1,12 @@
+{
+  "vitals": ["vitals", "bp", "blood pressure", "spo2", "pulse", "temperature", "temp", "vital signs"],
+  "allergies": ["allergies", "allergy", "allergic reactions", "allergy list"],
+  "visits": ["visits", "visit history", "past visits", "appointments", "appointment history"],
+  "chief_complaint": ["chief complaint", "chief complaints", "main complaint", "complaints", "symptoms"],
+  "doctor": ["doctor", "dr", "dr.", "physician", "doc", "specialist"],
+  "patient": ["patient", "pt", "person"],
+  "appointment": ["appointment", "appt", "booking", "slot", "consultation"],
+  "tomorrow": ["tomorrow", "tmrw", "tmr", "next day"],
+  "today": ["today", "aaj"]
+}
+

@@ -11,11 +11,13 @@
  */
 import React from 'react';
 import { Bot, User, Sparkles } from 'lucide-react';
-import { ChatMessageItem } from './useChatApi';
+import { ChatMessageItem, ChatButtonItem } from './useChatApi';
 import { ConfirmationCard } from './ConfirmationCard';
 
 interface ChatMessageProps {
   message: ChatMessageItem;
+  isLoading?: boolean;
+  onActionClick?: (action: Record<string, unknown>, label: string) => void;
   onConfirmAction?: (actionId: string) => Promise<{ success: boolean; message: string }>;
 }
 
@@ -174,7 +176,12 @@ function parseMarkdownBlocks(text: string): React.ReactNode[] {
 
 // ─── Main Component ──────────────────────────────────────────────────────────
 
-export const ChatMessage: React.FC<ChatMessageProps> = ({ message, onConfirmAction }) => {
+export const ChatMessage: React.FC<ChatMessageProps> = ({
+  message,
+  isLoading,
+  onActionClick,
+  onConfirmAction,
+}) => {
   const isUser = message.role === 'user';
 
   return (
@@ -203,6 +210,30 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, onConfirmActi
                 action={message.pendingAction}
                 onConfirm={onConfirmAction}
               />
+            )}
+
+            {message.buttons && message.buttons.length > 0 && onActionClick && (
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {message.buttons.map((btn: ChatButtonItem, idx: number) => {
+                  const variantClass =
+                    btn.variant === 'primary'
+                      ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
+                      : btn.variant === 'danger'
+                      ? 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200';
+                  return (
+                    <button
+                      key={`${btn.label}-${idx}`}
+                      type="button"
+                      disabled={isLoading}
+                      onClick={() => onActionClick(btn.action, btn.label)}
+                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${variantClass}`}
+                    >
+                      {btn.label}
+                    </button>
+                  );
+                })}
+              </div>
             )}
           </div>
         )}
