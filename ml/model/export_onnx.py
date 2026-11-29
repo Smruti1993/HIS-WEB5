@@ -52,6 +52,7 @@ def main():
             "entity_logits": {0: "batch"},
         },
         opset_version=14,
+        dynamo=False,
     )
     print(f"Exported ONNX model to {onnx_path} ({onnx_path.stat().st_size / (1024*1024):.2f} MB)")
 
