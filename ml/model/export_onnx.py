@@ -8,6 +8,7 @@ and verifies PyTorch vs ONNXRuntime numerical parity.
 import json
 from pathlib import Path
 import numpy as np
+import onnx
 import onnxruntime as ort
 import torch
 
@@ -54,7 +55,13 @@ def main():
         opset_version=14,
         dynamo=False,
     )
-    print(f"Exported ONNX model to {onnx_path} ({onnx_path.stat().st_size / (1024*1024):.2f} MB)")
+    # Inline any external .data weights into a single self-contained model.onnx
+    data_sidecar = ARTIFACTS_DIR / "model.onnx.data"
+    if data_sidecar.exists():
+        proto = onnx.load(str(onnx_path), load_external_data=True)
+        onnx.save_model(proto, str(onnx_path), save_as_external_data=False)
+        data_sidecar.unlink()
+    print(f"Exported self-contained ONNX model to {onnx_path} ({onnx_path.stat().st_size / (1024*1024):.2f} MB)")
 
     # Parity check against ONNXRuntime
     sess = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
