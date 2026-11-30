@@ -1,0 +1,36 @@
+{
+  "intents": [
+    "AVAILABLE_SLOTS",
+    "BOOK_APPOINTMENT",
+    "CANCEL",
+    "CHANGE_DETAIL",
+    "DASHBOARD_STATS",
+    "FILL_DATE",
+    "FILL_DOCTOR",
+    "FILL_PATIENT",
+    "GET_ALLERGIES",
+    "GET_CHIEF_COMPLAINT",
+    "GET_VISITS",
+    "GET_VITALS",
+    "GREETING",
+    "HELP",
+    "LIST_DOCTORS",
+    "PICK_OPTION",
+    "SEARCH_PATIENT",
+    "TODAY_APPOINTMENTS",
+    "UNKNOWN"
+  ],
+  "entities": [
+    "O",
+    "B-PATIENT",
+    "I-PATIENT",
+    "B-DOCTOR",
+    "I-DOCTOR",
+    "B-DEPARTMENT",
+    "I-DEPARTMENT",
+    "B-DATE",
+    "I-DATE",
+    "B-TIME",
+    "I-TIME"
+  ]
+}
