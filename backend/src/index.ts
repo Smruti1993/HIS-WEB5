@@ -19,6 +19,7 @@ import pharmacyRoutes from './routes/pharmacy';
 import { pharmacyPaymentRouter, payuWebhookRouter, startPaymentReconciler } from './routes/pharmacyPayments';
 import { authenticateJWT } from './middleware/auth';
 import chatRoutes from './routes/chat';
+import { initOnnxNlu } from './modules/chat/nlu/onnxNlu';
 
 const app = express();
 const PORT = process.env.PORT || 5005;
@@ -70,6 +71,9 @@ app.use('/api/chat', chatRoutes);
 
 // Background POS terminal payment reconciler
 startPaymentReconciler();
+
+// Initialize local ONNX NLU model (falls back gracefully to ruleEngine if absent)
+initOnnxNlu().catch((err) => console.warn('[initOnnxNlu] Startup warning:', err?.message || err));
 
 app.listen(PORT, () => {
   console.log(`Server is running on http://localhost:${PORT}`);

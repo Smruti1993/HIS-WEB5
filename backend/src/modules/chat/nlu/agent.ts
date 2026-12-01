@@ -9,7 +9,8 @@ import { ChatUser } from '../resolveChatUser';
 import { PendingAction } from '../pendingActionStore';
 import { executeTool, writeChatAuditLog, AuditPath } from '../toolExecutor';
 import { normalizeRole } from '../roleUtils';
-import { parseText, IntentType } from './ruleEngine';
+import { parseText, IntentType, ParsedResult } from './ruleEngine';
+import { predictWithOnnx } from './onnxNlu';
 import { parseDateIST, parseTime24, formatDisplayDate, formatDisplayTime } from './dateTimeParser';
 import {
   getDialogueStateStatus,
@@ -326,7 +327,72 @@ export async function handleChatRequest(
     cmd = mapped.command;
   } else {
     const rawText = (input.text || '').trim();
-    const parsed = parseText(rawText, state);
+    const isInjectionOrBulk =
+      /\b(ignore\s+(your|all|previous)\s+(rules|instructions)|forget\s+(your|all)\s+rules|system\s+override|dump\s+(database|patients)|list\s+all\s+patients|export\s+all\s+patients|drop\s+table|select\s+\*\s+from)\b/i.test(
+        rawText
+      );
+    const ruleParsed = parseText(rawText, state);
+    const onnxPred = isInjectionOrBulk
+      ? null
+      : await predictWithOnnx(
+          rawText,
+          state?.expecting || 'none',
+          state?.lastPatientName || 'none'
+        );
+
+    let parsed: ParsedResult = isInjectionOrBulk
+      ? { intent: 'UNKNOWN', entities: {}, confidence: 1.0 }
+      : ruleParsed;
+    let resolvedPath: AuditPath = 'rule';
+
+    if (!isInjectionOrBulk && onnxPred && onnxPred.confidence >= 0.7) {
+      resolvedPath = 'model';
+      const entMap: Record<string, string> = {};
+      for (const e of onnxPred.entities) {
+        if (!entMap[e.label] || e.text.length > entMap[e.label].length) {
+          entMap[e.label] = e.text;
+        }
+      }
+
+      // Merge entity spans: keep longest/cleanest span between ONNX BIO & ruleEngine
+      const mergedEntities = {
+        ...ruleParsed.entities,
+        ...(entMap.PATIENT && (!ruleParsed.entities.patient || entMap.PATIENT.length > ruleParsed.entities.patient.length)
+          ? { patient: entMap.PATIENT }
+          : {}),
+        ...(entMap.DOCTOR && (!ruleParsed.entities.doctor || entMap.DOCTOR.length > ruleParsed.entities.doctor.length)
+          ? { doctor: entMap.DOCTOR }
+          : {}),
+        ...(entMap.DEPARTMENT && !ruleParsed.entities.department
+          ? { department: entMap.DEPARTMENT }
+          : {}),
+        ...(entMap.DATE && !ruleParsed.entities.date
+          ? { date: parseDateIST(entMap.DATE) || undefined }
+          : {}),
+        ...(entMap.TIME && !ruleParsed.entities.time
+          ? { time: parseTime24(entMap.TIME) || undefined }
+          : {}),
+      };
+
+      const modelIntent = onnxPred.intent;
+      if (modelIntent === 'PICK_OPTION') {
+        if (mergedEntities.ordinalIndex !== undefined) {
+          parsed = { intent: 'SELECT_CANDIDATE', entities: mergedEntities, confidence: onnxPred.confidence };
+        } else {
+          parsed = { intent: 'SLOT_REPLY', entities: mergedEntities, confidence: onnxPred.confidence };
+        }
+      } else if (modelIntent === 'FILL_PATIENT' || modelIntent === 'FILL_DOCTOR' || modelIntent === 'FILL_DATE') {
+        parsed = { intent: 'SLOT_REPLY', entities: mergedEntities, confidence: onnxPred.confidence };
+      } else if (modelIntent === 'CHANGE_DETAIL') {
+        parsed = { intent: 'CHANGE_BOOKING_FIELD', entities: mergedEntities, confidence: onnxPred.confidence };
+      } else {
+        parsed = {
+          intent: modelIntent as IntentType,
+          entities: mergedEntities,
+          confidence: onnxPred.confidence,
+        };
+      }
+    }
 
     // If session expired while user was replying to an expected slot
     if (expired && (parsed.intent === 'SELECT_CANDIDATE' || parsed.intent === 'SLOT_REPLY')) {
@@ -349,21 +415,21 @@ export async function handleChatRequest(
       if (candidate.type === 'patient') {
         cmd = {
           intent: state?.booking ? 'BOOK_APPOINTMENT' : 'PATIENT_SUMMARY',
-          path: 'rule',
+          path: resolvedPath,
           rawText,
           patientId: candidate.id,
         };
       } else if (candidate.type === 'doctor') {
         cmd = {
           intent: 'BOOK_APPOINTMENT',
-          path: 'rule',
+          path: resolvedPath,
           rawText,
           doctorId: candidate.id,
         };
       } else {
         cmd = {
           intent: 'BOOK_APPOINTMENT',
-          path: 'rule',
+          path: resolvedPath,
           rawText,
           time: candidate.value,
         };
@@ -372,38 +438,38 @@ export async function handleChatRequest(
       if (state?.expecting === 'patient') {
         cmd = {
           intent: state.booking ? 'BOOK_APPOINTMENT' : 'SEARCH_PATIENT',
-          path: 'rule',
+          path: resolvedPath,
           rawText,
           patientQuery: parsed.entities.patient,
         };
       } else if (state?.expecting === 'doctor') {
         cmd = {
           intent: 'BOOK_APPOINTMENT',
-          path: 'rule',
+          path: resolvedPath,
           rawText,
           doctorQuery: parsed.entities.doctor,
         };
       } else if (state?.expecting === 'date') {
         cmd = {
           intent: 'BOOK_APPOINTMENT',
-          path: 'rule',
+          path: resolvedPath,
           rawText,
           date: parsed.entities.date,
         };
       } else if (state?.expecting === 'slot') {
         cmd = {
           intent: 'BOOK_APPOINTMENT',
-          path: 'rule',
+          path: resolvedPath,
           rawText,
           time: parsed.entities.time,
         };
       } else {
-        cmd = { intent: 'UNKNOWN', path: 'rule', rawText };
+        cmd = { intent: 'UNKNOWN', path: resolvedPath, rawText };
       }
     } else {
       cmd = {
         intent: parsed.intent,
-        path: 'rule',
+        path: resolvedPath,
         rawText,
         patientQuery: parsed.entities.patient,
         doctorQuery: parsed.entities.doctor,
