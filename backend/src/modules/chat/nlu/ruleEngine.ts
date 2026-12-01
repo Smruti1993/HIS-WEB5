@@ -91,8 +91,18 @@ export function parseText(rawText: string, context?: DialogueState | null): Pars
     return { intent: 'UNKNOWN', entities: {}, confidence: 0 };
   }
 
-  // 1. Global control intents always win
-  if (/^(cancel|stop|abort|nevermind|never mind|exit|quit|reset)\b/.test(lower)) {
+  // 1. Global control intents always win (only when the entire message is essentially cancel/help)
+  const words = lower.replace(/[?.!,]+$/g, '').split(/\s+/).filter(Boolean);
+  const cancelWords = new Set([
+    'cancel', 'stop', 'abort', 'nevermind', 'never', 'mind', 'exit', 'quit', 'reset',
+    'start', 'over', 'this', 'flow', 'booking', 'now', 'please', 'pls', 'kindly', 'just', 'it', 'the', 'current',
+  ]);
+  if (
+    words.length > 0 &&
+    words.length <= 4 &&
+    /\b(cancel|stop|abort|nevermind|never mind|exit|quit|reset|start over)\b/.test(lower) &&
+    words.every((w) => cancelWords.has(w))
+  ) {
     return { intent: 'CANCEL', entities: {}, confidence: 1.0 };
   }
 
@@ -100,7 +110,16 @@ export function parseText(rawText: string, context?: DialogueState | null): Pars
     return { intent: 'GREETING', entities: {}, confidence: 1.0 };
   }
 
-  if (/^(help|what can you do|commands|menu|\?)\b/.test(lower)) {
+  const helpWords = new Set([
+    'help', 'me', 'menu', 'commands', 'command', 'options', 'supported', 'list', 'show',
+    'what', 'can', 'you', 'do', 'please', 'pls', 'kindly', 'now', '?',
+  ]);
+  if (
+    words.length > 0 &&
+    words.length <= 4 &&
+    (/\b(help|what can you do|commands?|menu|options|supported commands)\b/.test(lower) || lower === '?') &&
+    words.every((w) => helpWords.has(w))
+  ) {
     return { intent: 'HELP', entities: {}, confidence: 1.0 };
   }
 
@@ -202,16 +221,16 @@ export function parseText(rawText: string, context?: DialogueState | null): Pars
     return { intent: 'TODAY_APPOINTMENTS', entities: { date: inlineDate }, confidence: 0.95 };
   }
 
-  if (/\b(dashboard|stats|statistics|summary|overview|how many patients)\b/.test(lower) && !/\bpatient\s+[a-z]{2,}/.test(lower)) {
+  if (/\b(dashboard|stats|statistics|summary|overview|how many patients)\b/.test(lower) && !/\b(?:patient|pt)\s+[a-z]{2,}/.test(lower)) {
     return { intent: 'DASHBOARD_STATS', entities: {}, confidence: 0.92 };
   }
 
-  // 5. Available slots ("show me all available slots for this doctor", "free slots for dr sm tomorrow")
+  // 5. Available slots ("show me all available slots for this doctor", "free slots for dr sm tomorrow", "openings for physician ...")
   //    MUST run before LIST_DOCTORS so "show ... slots ... doctor" is not treated as list_doctors!
-  if (/\b(available\s+slots?|free\s+slots?|time\s+slots?|slots?|availability)\b/.test(lower)) {
+  if (/\b(available\s+slots?|free\s+slots?|time\s+slots?|slots?|availability|openings?)\b/.test(lower)) {
     const entities: ParsedEntities = { ...(inlineDate ? { date: inlineDate } : {}) };
-    if (!/\b(this|that|same)\s+doctor\b/.test(lower)) {
-      const docMatch = lower.match(/\b(?:for|of|with)\s+(?:dr\.?|doctor)\s+([a-z0-9.\s]+?)(?:\s+(?:on|for|today|tomorrow|tmrw)\b|$)/i);
+    if (!/\b(this|that|same)\s+(?:doctor|physician)\b/.test(lower)) {
+      const docMatch = lower.match(/\b(?:for|of|with)\s+(?:dr\.?|doctor|physician)\s+([a-z0-9.\s]+?)(?:\s+(?:on|for|today|tomorrow|tmrw)\b|$)/i);
       if (docMatch?.[1]) {
         const d = cleanNameSpan(docMatch[1]);
         if (d.length >= 2) entities.doctor = d;
@@ -274,13 +293,20 @@ export function parseText(rawText: string, context?: DialogueState | null): Pars
     };
   }
 
-  if (/\b(visits?|visit history|appointments?)\b/.test(lower)) {
+  if (/\b(visits?|visit history|appointments?|appts?)\b/.test(lower)) {
     const patient = extractTargetName(/\b(?:of|for|patient)\s+([a-z0-9.\s]+)$/i);
     return { intent: 'GET_VISITS', entities: patient ? { patient } : {}, confidence: 0.9 };
   }
 
-  // 8. Patient search ("patient sm", "find ramesh", "search patient ramesh")
-  const searchMatch = lower.match(/^(?:search\s+patient|find\s+patient|look\s*up\s+patient|patient|search|find|lookup)\s+(.+)$/i);
+  // 8. Patient search ("patient sm", "find ramesh", "overview of patient imran jackson", "locate pt olivia", "get patient ritika dutta")
+  const strippedForSearch = lower
+    .replace(/^(?:please|pls|kindly|can you|could you|help me)\s+/i, '')
+    .replace(/\s+(?:please|pls|now)[?.!]*$/i, '')
+    .replace(/[?.!]+$/g, '')
+    .trim();
+  const searchMatch = strippedForSearch.match(
+    /^(?:(?:overview|summary|profile|details)\s+(?:of|for)\s+(?:patient|pt)|search\s+(?:patient|pt)|find\s+(?:patient|pt)|locate\s+(?:patient|pt)|get\s+(?:patient|pt)|look\s*up\s+(?:patient|pt)|patient|pt|search|find|locate|lookup)\s+(.+)$/i
+  );
   if (searchMatch?.[1]) {
     const patient = cleanNameSpan(searchMatch[1]);
     if (patient.length >= 2) {

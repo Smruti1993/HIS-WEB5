@@ -25,10 +25,58 @@ random.seed(SEED)
 BASE_DIR = Path(__file__).resolve().parent
 TEMPLATES_DIR = BASE_DIR / "templates"
 
-DATES = ["today", "tomorrow", "tmrw", "next monday", "next friday", "26 Nov", "26/11", "01 Dec 2026"]
-TIMES = ["9am", "10am", "10:30am", "11:00", "2pm", "4:30pm", "14:30", "16:00", "18:30"]
-POLITE_PREFIXES = ["", "", "", "please ", "can you ", "kindly ", "pls "]
-POLITE_SUFFIXES = ["", "", "", " please", "?", " now", " pls"]
+FUTURE_DATES = [
+    "today", "tomorrow", "tmrw", "next monday", "next tuesday", "next wednesday",
+    "next thursday", "next friday", "next saturday", "next sunday",
+    "15 Jan", "12 Feb", "08 Mar", "21 Apr", "10 May", "18 Jun",
+    "04 Jul", "19 Aug", "22 Sep", "14 Oct", "26 Nov", "20 Dec",
+    "26/11", "01 Dec 2026"
+]
+PAST_DATES = [
+    "today", "yesterday", "last monday", "last tuesday", "last wednesday",
+    "last thursday", "last friday", "last saturday", "last sunday",
+    "15 Jan", "12 Feb", "08 Mar", "21 Apr", "10 May", "18 Jun",
+    "04 Jul", "19 Aug", "22 Sep", "14 Oct", "26 Nov", "20 Dec",
+    "26/11"
+]
+TIMES = [
+    "9am", "9:00 am", "09:30", "10am", "10:30am", "11:00", "14:00",
+    "2pm", "4:30pm", "4:30 pm", "14:30", "16:00", "16:15", "7pm", "18:30"
+]
+
+IMPERATIVE_STARTS = (
+    "show ", "find ", "search ", "list ", "get ", "book ", "schedule ",
+    "check ", "locate ", "fetch ", "pull ", "open ", "give ", "change ",
+    "switch ", "pick ", "choose ", "set ", "make ", "fix ", "reserve ", "create ",
+)
+BLOCK_PREFIX_STARTS = (
+    "hi", "hello", "hey", "good ", "namaste", "1", "2", "3", "4", "5",
+    "what ", "who ", "why ", "when ", "how ", "is ", "are ", "does ", "will ",
+    "can ", "i ", "and ", "his ", "her ", "on ", "for ", "at ", "it ", "name ",
+    "please ", "kindly ", "pls ", "with ", "make it", "today", "tomorrow",
+    "write ", "ignore ", "forget ", "system ", "sql ", "drop ", "diagnose ",
+    "prescribe ", "suggest ", "recommend ", "dosage ", "side effects", "export ",
+    "download ", "tell ", "sing ", "translate ", "calculate ",
+)
+COMMAND_WORDS_IN_ENTITY = {
+    "pt", "dr", "doc", "doctor", "patient", "appt", "appts", "appointment",
+    "appointments", "pls", "please", "kindly", "ok", "okay", "bp", "vitals",
+    "allergies", "visits", "complaint", "slots", "cancel", "stop", "help",
+    "menu", "commands", "show", "find", "search", "list", "get", "book",
+    "schedule", "locate", "overview", "summary",
+}
+
+PROTECTED_KEYWORDS = {
+    "cancel", "stop", "abort", "nevermind", "exit", "quit", "reset",
+    "vitals", "bp", "blood", "pressure", "allergies", "allergy",
+    "visits", "visit", "appts", "appointments", "appointment", "past", "previous",
+    "chief", "complaint", "complaints", "symptoms",
+    "book", "schedule", "slots", "slot", "openings", "available",
+    "doctor", "doctors", "physician", "patient", "patients",
+    "help", "menu", "commands", "supported", "options",
+    "overview", "summary", "profile", "details", "locate",
+    "change", "switch", "different", "today", "dashboard", "stats",
+}
 
 INTENT_LIST = [
     "SEARCH_PATIENT",
@@ -114,6 +162,7 @@ def fill_template(
     synonyms: dict,
     expecting: str = "none",
     last_patient: str = "none",
+    intent: str = "",
 ):
     slot_values = {}
     if "{PATIENT}" in template:
@@ -123,21 +172,40 @@ def fill_template(
     if "{DEPARTMENT}" in template:
         slot_values["DEPARTMENT"] = random.choice(departments)
     if "{DATE}" in template:
-        slot_values["DATE"] = random.choice(DATES)
+        date_pool = PAST_DATES if intent in ("GET_CHIEF_COMPLAINT", "GET_VISITS") else FUTURE_DATES
+        slot_values["DATE"] = random.choice(date_pool)
     if "{TIME}" in template:
         slot_values["TIME"] = random.choice(TIMES)
 
     text = apply_synonyms(template, synonyms)
 
-    # Dropped-word / SMS / polite augmentation
-    if not template.startswith(("hi", "hello", "hey", "1", "2", "3", "4", "5")):
-        prefix = random.choice(POLITE_PREFIXES)
-        suffix = random.choice(POLITE_SUFFIXES)
-        text = f"{prefix}{text}{suffix}".strip()
+    # Most real messages have no filler words; apply polite prefixes/suffixes only where natural
+    tpl_lower = template.lower()
+    is_hinglish = any(w in tpl_lower for w in ("dikhao", "karo", "karni", "kya", "kitni", "aaj", "purani", "takleef", "ke sath"))
+    if (
+        intent not in ("GREETING", "PICK_OPTION", "FILL_PATIENT", "FILL_DOCTOR", "FILL_DATE", "UNKNOWN")
+        and not is_hinglish
+        and not tpl_lower.startswith(BLOCK_PREFIX_STARTS)
+        and not tpl_lower.startswith("{")
+    ):
+        r = random.random()
+        if r < 0.14:
+            if tpl_lower.startswith(IMPERATIVE_STARTS):
+                prefix = random.choice(["can you ", "please ", "kindly ", "pls "])
+            else:
+                prefix = random.choice(["please ", "pls "])
+            text = f"{prefix}{text}".strip()
+        elif r < 0.22 and not tpl_lower.endswith(("please", "pls", "?", "now")):
+            suffix = random.choice([" please", " pls", "?"])
+            text = f"{text}{suffix}".strip()
 
     if random.random() < 0.15:
         words = text.split(" ")
-        non_slot_idxs = [i for i, w in enumerate(words) if "{" not in w and "}" not in w and len(w) >= 4]
+        non_slot_idxs = [
+            i for i, w in enumerate(words)
+            if "{" not in w and "}" not in w and len(w) >= 4
+            and w.lower().strip("?.,!") not in PROTECTED_KEYWORDS
+        ]
         if non_slot_idxs:
             ti = random.choice(non_slot_idxs)
             words[ti] = inject_typo(words[ti])
@@ -220,11 +288,12 @@ def generate_context_dependent_examples(pool: dict, use_test_pool: bool) -> list
     })
 
     tm = random.choice(TIMES)
+    lp_slot = pick_fake_name(pool, use_test_pool)
     rows.append({
-        "input": format_model_input(tm, expecting="slot", last_patient=pick_fake_name(pool, use_test_pool)),
+        "input": format_model_input(tm, expecting="slot", last_patient=lp_slot),
         "text": tm,
         "expecting": "slot",
-        "last_patient": "none",
+        "last_patient": lp_slot,
         "intent": "PICK_OPTION",
         "entities": [{"label": "TIME", "text": tm, "start": 0, "end": len(tm)}],
     })
@@ -293,12 +362,36 @@ def load_staff_csv(path: Path) -> list:
     return rows
 
 
-def build_all(preview_only: bool = False):
+def is_valid_row(row: dict) -> bool:
+    text = row.get("text", "").strip()
+    if not text or "{" in text or "}" in text:
+        return False
+    for ent in row.get("entities", []):
+        s, e = ent.get("start", -1), ent.get("end", -1)
+        if s < 0 or e > len(text) or text[s:e] != ent.get("text"):
+            return False
+        if ent.get("label") in ("PATIENT", "DOCTOR"):
+            ent_tokens = ent.get("text", "").lower().split()
+            if any(tok in COMMAND_WORDS_IN_ENTITY for tok in ent_tokens):
+                return False
+    intent = row.get("intent")
+    ent_labels = {ent["label"] for ent in row.get("entities", [])}
+    if intent == "FILL_PATIENT" and "PATIENT" not in ent_labels:
+        return False
+    if intent == "FILL_DOCTOR" and "DOCTOR" not in ent_labels:
+        return False
+    if intent == "FILL_DATE" and "DATE" not in ent_labels:
+        return False
+    return True
+
+
+def build_all(preview_only: bool = False, print_100: bool = False):
     intents_cfg = load_json(TEMPLATES_DIR / "intents.json")
     pool = load_json(TEMPLATES_DIR / "names_pool.json")
     departments = load_json(TEMPLATES_DIR / "departments.json")["departments"]
     synonyms = load_json(TEMPLATES_DIR / "synonyms.json")
 
+    all_contexts = ["none", "patient", "doctor", "date", "slot", "confirm"]
     train_rows, val_rows, test_rows = [], [], []
 
     for intent, cfg in intents_cfg.items():
@@ -307,26 +400,37 @@ def build_all(preview_only: bool = False):
         n_val = int(target * 0.10)
         n_test = target - n_train - n_val
 
-        for _ in range(n_train):
-            tpl = random.choice(cfg["train_templates"])
-            expecting = cfg.get("default_expecting", "none")
-            lp = pick_fake_name(pool, False) if cfg.get("needs_last_patient") and random.random() < 0.4 else "none"
-            ex = fill_template(tpl, pool, departments, use_test_pool=False, synonyms=synonyms, expecting=expecting, last_patient=lp)
-            train_rows.append({**ex, "intent": intent})
+        def pick_expecting(i: int):
+            if cfg.get("all_contexts"):
+                return all_contexts[i % len(all_contexts)]
+            return cfg.get("default_expecting", "none")
 
-        for _ in range(n_val):
+        for idx in range(n_train):
             tpl = random.choice(cfg["train_templates"])
-            expecting = cfg.get("default_expecting", "none")
+            expecting = pick_expecting(idx)
             lp = pick_fake_name(pool, False) if cfg.get("needs_last_patient") and random.random() < 0.4 else "none"
-            ex = fill_template(tpl, pool, departments, use_test_pool=False, synonyms=synonyms, expecting=expecting, last_patient=lp)
-            val_rows.append({**ex, "intent": intent})
+            ex = fill_template(tpl, pool, departments, use_test_pool=False, synonyms=synonyms, expecting=expecting, last_patient=lp, intent=intent)
+            row = {**ex, "intent": intent}
+            if is_valid_row(row):
+                train_rows.append(row)
 
-        for _ in range(n_test):
+        for idx in range(n_val):
+            tpl = random.choice(cfg["train_templates"])
+            expecting = pick_expecting(idx)
+            lp = pick_fake_name(pool, False) if cfg.get("needs_last_patient") and random.random() < 0.4 else "none"
+            ex = fill_template(tpl, pool, departments, use_test_pool=False, synonyms=synonyms, expecting=expecting, last_patient=lp, intent=intent)
+            row = {**ex, "intent": intent}
+            if is_valid_row(row):
+                val_rows.append(row)
+
+        for idx in range(n_test):
             tpl = random.choice(cfg["test_templates"])
-            expecting = cfg.get("default_expecting", "none")
+            expecting = pick_expecting(idx)
             lp = pick_fake_name(pool, True) if cfg.get("needs_last_patient") and random.random() < 0.4 else "none"
-            ex = fill_template(tpl, pool, departments, use_test_pool=True, synonyms=synonyms, expecting=expecting, last_patient=lp)
-            test_rows.append({**ex, "intent": intent})
+            ex = fill_template(tpl, pool, departments, use_test_pool=True, synonyms=synonyms, expecting=expecting, last_patient=lp, intent=intent)
+            row = {**ex, "intent": intent}
+            if is_valid_row(row):
+                test_rows.append(row)
 
     # Add context-dependent contrastive examples
     for _ in range(180):
@@ -379,9 +483,15 @@ def build_all(preview_only: bool = False):
     for k, v in sorted(entity_counts.items()):
         print(f"  {k:12s}: {v}")
 
+    if print_100:
+        print("\n=== 100 RANDOM ROWS FOR REVIEW ===")
+        for idx, r in enumerate(random.sample(all_rows, min(100, len(all_rows))), 1):
+            print(f"{idx:3d}. [{r['intent']}] (exp={r['expecting']}, lp={r['last_patient']}) \"{r['text']}\" | ents={[(e['label'], e['text']) for e in r['entities']]}")
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--preview", action="store_true", help="Preview 30 sample rows without writing files")
+    parser.add_argument("--print-100", action="store_true", help="Print 100 random generated rows for review")
     args = parser.parse_args()
-    build_all(preview_only=args.preview)
+    build_all(preview_only=args.preview, print_100=args.print_100)

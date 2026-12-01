@@ -2,6 +2,9 @@
   "departments": [
     "cardiology",
     "dental",
+    "DENTAL",
+    "GM",
+    "LA001",
     "dentistry",
     "general medicine",
     "orthopedics",
@@ -22,4 +25,3 @@
     "emergency"
   ]
 }
-

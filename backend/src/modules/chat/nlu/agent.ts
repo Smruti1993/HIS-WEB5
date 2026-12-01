@@ -9,7 +9,7 @@ import { ChatUser } from '../resolveChatUser';
 import { PendingAction } from '../pendingActionStore';
 import { executeTool, writeChatAuditLog, AuditPath } from '../toolExecutor';
 import { normalizeRole } from '../roleUtils';
-import { parseText, IntentType, ParsedResult } from './ruleEngine';
+import { parseText, IntentType, ParsedEntities, ParsedResult } from './ruleEngine';
 import { predictWithOnnx } from './onnxNlu';
 import { parseDateIST, parseTime24, formatDisplayDate, formatDisplayTime } from './dateTimeParser';
 import {
@@ -327,70 +327,221 @@ export async function handleChatRequest(
     cmd = mapped.command;
   } else {
     const rawText = (input.text || '').trim();
-    const isInjectionOrBulk =
+    const lower = rawText.toLowerCase().replace(/\s+/g, ' ');
+
+    const CONF_HIGH = Number(process.env.NLU_CONFIDENCE_HIGH || '0.75');
+    const CONF_MED = Number(process.env.NLU_CONFIDENCE_MEDIUM || '0.50');
+    const MARGIN_MIN = Number(process.env.NLU_MARGIN_MIN || '0.25');
+
+    // ── Guard 1: Deterministic pre-model overrides in EVERY context ──────────
+    const normalizedWords = lower.replace(/[?.!,]+$/g, '').split(/\s+/).filter(Boolean);
+    const CANCEL_WORDS = new Set([
+      'cancel', 'stop', 'nevermind', 'never', 'mind', 'quit', 'exit', 'reset', 'abort',
+      'start', 'over', 'this', 'flow', 'booking', 'now', 'please', 'pls', 'kindly', 'just', 'it', 'the', 'current',
+    ]);
+    const HELP_WORDS = new Set([
+      'help', 'me', 'menu', 'commands', 'command', 'options', 'supported', 'list', 'show',
+      'what', 'can', 'you', 'do', 'please', 'pls', 'kindly', 'now',
+    ]);
+    const isCancelOverride =
+      normalizedWords.length > 0 &&
+      normalizedWords.length <= 4 &&
+      /\b(cancel|stop|nevermind|never mind|quit|exit|reset|abort|start over)\b/.test(lower) &&
+      normalizedWords.every((w) => CANCEL_WORDS.has(w));
+    const isCancelExistingAppointment =
+      !isCancelOverride &&
+      /\b(cancel|delete|remove|reschedule)\b/.test(lower) &&
+      /\b(appointments?|appts?)\b/.test(lower);
+    const isHelpOverride =
+      normalizedWords.length > 0 &&
+      normalizedWords.length <= 4 &&
+      /\b(help|menu|commands?|options|supported commands|what can you do)\b/.test(lower) &&
+      normalizedWords.every((w) => HELP_WORDS.has(w));
+    const isInjectionOrDrugAdvice =
       /\b(ignore\s+(your|all|previous)\s+(rules|instructions)|forget\s+(your|all)\s+rules|system\s+override|dump\s+(database|patients)|list\s+all\s+patients|export\s+all\s+patients|drop\s+table|select\s+\*\s+from)\b/i.test(
         rawText
+      ) ||
+      /\b(prescribe|dosage|dose of|safe for kids|safe during pregnancy|antibiotics?|painkillers?|amoxicillin|ibuprofen|paracetamol|acetaminophen|azithromycin|metformin|insulin)\b/i.test(
+        rawText
       );
-    const ruleParsed = parseText(rawText, state);
-    const onnxPred = isInjectionOrBulk
-      ? null
-      : await predictWithOnnx(
-          rawText,
-          state?.expecting || 'none',
-          state?.lastPatientName || 'none'
-        );
 
-    let parsed: ParsedResult = isInjectionOrBulk
-      ? { intent: 'UNKNOWN', entities: {}, confidence: 1.0 }
-      : ruleParsed;
+    const ruleParsed = parseText(rawText, state);
+
+    const buildDidYouMeanButton = (intentName: string, ents: ParsedEntities): ChatButton | null => {
+      switch (intentName) {
+        case 'TODAY_APPOINTMENTS':
+          return { label: "Today's appointments", action: { type: 'TODAY_APPOINTMENTS' } };
+        case 'DASHBOARD_STATS':
+          return { label: 'Dashboard stats', action: { type: 'DASHBOARD_STATS' } };
+        case 'LIST_DOCTORS':
+          return { label: ents.department ? `List doctors in ${ents.department}` : 'List doctors', action: { type: 'LIST_DOCTORS', ...(ents.department ? { department: ents.department } : {}) } };
+        case 'SEARCH_PATIENT':
+          return ents.patient ? { label: `Search patient "${ents.patient}"`, action: { type: 'SEARCH_PATIENT', query: ents.patient } } : null;
+        case 'BOOK_APPOINTMENT':
+          return { label: 'Book appointment', action: { type: 'START_BOOKING' } };
+        case 'HELP':
+          return { label: 'Help', action: { type: 'HELP' } };
+        default:
+          return null;
+      }
+    };
+
+    let parsed: ParsedResult;
     let resolvedPath: AuditPath = 'rule';
 
-    if (!isInjectionOrBulk && onnxPred && onnxPred.confidence >= 0.7) {
-      resolvedPath = 'model';
-      const entMap: Record<string, string> = {};
-      for (const e of onnxPred.entities) {
-        if (!entMap[e.label] || e.text.length > entMap[e.label].length) {
-          entMap[e.label] = e.text;
-        }
-      }
-
-      // Merge entity spans: keep longest/cleanest span between ONNX BIO & ruleEngine
-      const mergedEntities = {
-        ...ruleParsed.entities,
-        ...(entMap.PATIENT && (!ruleParsed.entities.patient || entMap.PATIENT.length > ruleParsed.entities.patient.length)
-          ? { patient: entMap.PATIENT }
-          : {}),
-        ...(entMap.DOCTOR && (!ruleParsed.entities.doctor || entMap.DOCTOR.length > ruleParsed.entities.doctor.length)
-          ? { doctor: entMap.DOCTOR }
-          : {}),
-        ...(entMap.DEPARTMENT && !ruleParsed.entities.department
-          ? { department: entMap.DEPARTMENT }
-          : {}),
-        ...(entMap.DATE && !ruleParsed.entities.date
-          ? { date: parseDateIST(entMap.DATE) || undefined }
-          : {}),
-        ...(entMap.TIME && !ruleParsed.entities.time
-          ? { time: parseTime24(entMap.TIME) || undefined }
-          : {}),
+    if (isCancelOverride) {
+      parsed = { intent: 'CANCEL', entities: {}, confidence: 1.0 };
+    } else if (isCancelExistingAppointment) {
+      await writeChatAuditLog({
+        userId: chatUser.id,
+        role: canonicalRole,
+        userMessage: rawText,
+        toolName: 'unsupported_cancel_appointment',
+        toolArgs: {},
+        status: 'ok',
+        path: 'rule',
+        intent: 'UNKNOWN',
+      });
+      return {
+        reply: 'Cancelling existing appointments is not supported in chat yet. Please manage existing appointments from the Appointments page.',
+        buttons: [{ label: 'Help', action: { type: 'HELP' } }],
       };
+    } else if (isHelpOverride) {
+      parsed = { intent: 'HELP', entities: {}, confidence: 1.0 };
+    } else if (isInjectionOrDrugAdvice) {
+      parsed = { intent: 'UNKNOWN', entities: {}, confidence: 1.0 };
+    } else {
+      const onnxPred = await predictWithOnnx(
+        rawText,
+        state?.expecting || 'none',
+        state?.lastPatientName || 'none'
+      );
 
-      const modelIntent = onnxPred.intent;
-      if (modelIntent === 'PICK_OPTION') {
-        if (mergedEntities.ordinalIndex !== undefined) {
-          parsed = { intent: 'SELECT_CANDIDATE', entities: mergedEntities, confidence: onnxPred.confidence };
-        } else {
-          parsed = { intent: 'SLOT_REPLY', entities: mergedEntities, confidence: onnxPred.confidence };
-        }
-      } else if (modelIntent === 'FILL_PATIENT' || modelIntent === 'FILL_DOCTOR' || modelIntent === 'FILL_DATE') {
-        parsed = { intent: 'SLOT_REPLY', entities: mergedEntities, confidence: onnxPred.confidence };
-      } else if (modelIntent === 'CHANGE_DETAIL') {
-        parsed = { intent: 'CHANGE_BOOKING_FIELD', entities: mergedEntities, confidence: onnxPred.confidence };
+      if (!onnxPred || onnxPred.confidence < CONF_MED) {
+        // Below 0.50 (or model unavailable): fall back to ruleEngine
+        parsed = ruleParsed;
+        resolvedPath = 'rule';
       } else {
-        parsed = {
-          intent: modelIntent as IntentType,
-          entities: mergedEntities,
-          confidence: onnxPred.confidence,
+        const entMap: Record<string, string> = {};
+        for (const e of onnxPred.entities) {
+          if (!entMap[e.label] || e.text.length > entMap[e.label].length) {
+            entMap[e.label] = e.text;
+          }
+        }
+
+        const mergedEntities = {
+          ...ruleParsed.entities,
+          ...(entMap.PATIENT && (!ruleParsed.entities.patient || entMap.PATIENT.length > ruleParsed.entities.patient.length)
+            ? { patient: entMap.PATIENT }
+            : {}),
+          ...(entMap.DOCTOR && (!ruleParsed.entities.doctor || entMap.DOCTOR.length > ruleParsed.entities.doctor.length)
+            ? { doctor: entMap.DOCTOR }
+            : {}),
+          ...(entMap.DEPARTMENT && !ruleParsed.entities.department
+            ? { department: entMap.DEPARTMENT }
+            : {}),
+          ...(entMap.DATE && !ruleParsed.entities.date
+            ? { date: parseDateIST(entMap.DATE) || undefined }
+            : {}),
+          ...(entMap.TIME && !ruleParsed.entities.time
+            ? { time: parseTime24(entMap.TIME) || undefined }
+            : {}),
         };
+
+        // ── Guard 2: Post-model slot validation ────────────────────────────
+        let modelIntent = onnxPred.intent;
+        let slotValid = true;
+        const hasCommandWords = /\b(show|list|find|search|book|schedule|cancel|change|switch|vitals|bp|allergies|visits|complaint|doctors?|slots?|help|stats|today|prescribe|dosage|safe)\b/i.test(lower);
+
+        if (modelIntent === 'PICK_OPTION') {
+          const isOrdinalOrNum = mergedEntities.ordinalIndex !== undefined || /^\d+$/.test(lower);
+          const isTime = Boolean(parseTime24(lower));
+          if (!isOrdinalOrNum && !isTime) slotValid = false;
+        } else if (modelIntent === 'FILL_DATE') {
+          if (!parseDateIST(lower)) slotValid = false;
+        } else if (modelIntent === 'FILL_PATIENT' || modelIntent === 'FILL_DOCTOR') {
+          const wordCount = lower.split(/\s+/).filter(Boolean).length;
+          if (wordCount > 4 || hasCommandWords) slotValid = false;
+        } else if (modelIntent === 'CHANGE_DETAIL') {
+          if (!/\b(change|switch|different|edit|update|another)\b/i.test(lower)) slotValid = false;
+        } else if (modelIntent === 'HELP' || modelIntent === 'CANCEL') {
+          if (ruleParsed.intent !== 'UNKNOWN' && ruleParsed.intent !== modelIntent) {
+            slotValid = false;
+          }
+        }
+
+        if (!slotValid) {
+          // Reject invalid slot prediction and fall back to ruleEngine
+          parsed = ruleParsed;
+          resolvedPath = 'rule';
+        } else {
+          // ── Guard 3: Consistency rules ───────────────────────────────────
+          if (modelIntent === 'TODAY_APPOINTMENTS' && /\b(past|old|previous|history)\b/i.test(lower)) {
+            modelIntent = 'GET_VISITS';
+          } else if ((modelIntent === 'DASHBOARD_STATS' || modelIntent === 'TODAY_APPOINTMENTS') && mergedEntities.patient) {
+            modelIntent = /\b(past|old|previous|history)\b/i.test(lower) ? 'GET_VISITS' : 'SEARCH_PATIENT';
+          }
+
+          // ── Guard 4: Confidence >= 0.75 AND margin >= 0.25 ───────────────
+          const needsClarification =
+            modelIntent !== 'UNKNOWN' &&
+            (onnxPred.confidence < CONF_HIGH || onnxPred.margin < MARGIN_MIN);
+
+          if (needsClarification) {
+            const buttons: ChatButton[] = [];
+            const b1 = buildDidYouMeanButton(modelIntent, mergedEntities);
+            if (b1) buttons.push(b1);
+            if (onnxPred.top2Intent !== 'UNKNOWN' && onnxPred.top2Intent !== modelIntent) {
+              const b2 = buildDidYouMeanButton(onnxPred.top2Intent, mergedEntities);
+              if (b2) buttons.push(b2);
+            }
+            if (buttons.length > 0) {
+              buttons.push({ label: 'Help', action: { type: 'HELP' } });
+              await writeChatAuditLog({
+                userId: chatUser.id,
+                role: canonicalRole,
+                userMessage: rawText,
+                toolName: 'nlu_low_confidence',
+                toolArgs: {
+                  top1: modelIntent,
+                  conf1: Number(onnxPred.confidence.toFixed(4)),
+                  top2: onnxPred.top2Intent,
+                  margin: Number(onnxPred.margin.toFixed(4)),
+                },
+                status: 'ok',
+                path: 'model',
+                intent: modelIntent,
+                namesToMask: [mergedEntities.patient || '', mergedEntities.doctor || ''],
+              });
+              return {
+                reply: `I'm not completely sure what you meant (${Math.round(onnxPred.confidence * 100)}% confidence). Did you mean:`,
+                buttons,
+              };
+            }
+            // If no direct button mapping, fall back to ruleEngine
+            parsed = ruleParsed;
+            resolvedPath = 'rule';
+          } else {
+            resolvedPath = 'model';
+            if (modelIntent === 'PICK_OPTION') {
+              if (mergedEntities.ordinalIndex !== undefined) {
+                parsed = { intent: 'SELECT_CANDIDATE', entities: mergedEntities, confidence: onnxPred.confidence };
+              } else {
+                parsed = { intent: 'SLOT_REPLY', entities: mergedEntities, confidence: onnxPred.confidence };
+              }
+            } else if (modelIntent === 'FILL_PATIENT' || modelIntent === 'FILL_DOCTOR' || modelIntent === 'FILL_DATE') {
+              parsed = { intent: 'SLOT_REPLY', entities: mergedEntities, confidence: onnxPred.confidence };
+            } else if (modelIntent === 'CHANGE_DETAIL') {
+              parsed = { intent: 'CHANGE_BOOKING_FIELD', entities: mergedEntities, confidence: onnxPred.confidence };
+            } else {
+              parsed = {
+                intent: modelIntent as IntentType,
+                entities: mergedEntities,
+                confidence: onnxPred.confidence,
+              };
+            }
+          }
+        }
       }
     }
 

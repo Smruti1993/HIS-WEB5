@@ -26,6 +26,9 @@ export interface OnnxEntitySpan {
 export interface OnnxNluPrediction {
   intent: string;
   confidence: number;
+  top2Intent: string;
+  top2Confidence: number;
+  margin: number;
   entities: OnnxEntitySpan[];
   latencyMs: number;
 }
@@ -187,10 +190,17 @@ export async function predictWithOnnx(
   const probs = softmax(intLogits);
   let bestIdx = 0;
   let bestProb = -1;
+  let secondIdx = 0;
+  let secondProb = -1;
   for (let i = 0; i < probs.length; i++) {
     if (probs[i] > bestProb) {
+      secondProb = bestProb;
+      secondIdx = bestIdx;
       bestProb = probs[i];
       bestIdx = i;
+    } else if (probs[i] > secondProb) {
+      secondProb = probs[i];
+      secondIdx = i;
     }
   }
 
@@ -201,9 +211,14 @@ export async function predictWithOnnx(
     entityTags.length
   );
 
+  const safeSecondProb = secondProb < 0 ? 0 : secondProb;
+
   return {
     intent: intents[bestIdx] || 'UNKNOWN',
     confidence: bestProb,
+    top2Intent: intents[secondIdx] || 'UNKNOWN',
+    top2Confidence: safeSecondProb,
+    margin: bestProb - safeSecondProb,
     entities,
     latencyMs: performance.now() - t0,
   };
