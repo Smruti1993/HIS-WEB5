@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useData, getCurrencySymbol } from '../context/DataContext';
 import { Pagination } from '../components/Pagination';
@@ -6,7 +6,7 @@ import { Plus, Search, Printer, DollarSign, FileText, Trash2, X, History, Credit
 import { Bill, BillItem, Payment, ServiceDefinition } from '../types';
 // ── New modular billing components ─────────────────────────────────────────
 import { InvoiceList } from '../components/billing/InvoiceList';
-import { PendingInvoiceList } from '../components/billing/PendingInvoiceList';
+import { PendingInvoiceList, PendingInvoiceListHandle } from '../components/billing/PendingInvoiceList';
 import { InvoiceDetail } from '../components/billing/InvoiceDetail';
 import { CreditMemoForm } from '../components/billing/CreditMemoForm';
 import { RefundScreen } from '../components/billing/RefundScreen';
@@ -25,6 +25,7 @@ export const Billing = () => {
 
     // --- Tabs State ---
     const [activeTab, setActiveTab] = useState('Invoice List');
+    const pendingListRef = useRef<PendingInvoiceListHandle>(null);
 
     // --- New component modal state ---
     const [detailBill, setDetailBill] = useState<Bill | null>(null);
@@ -894,49 +895,118 @@ export const Billing = () => {
     return (
         <div className="space-y-4">
 
-            {/* Top Tabs */}
-            <div className="flex flex-wrap gap-1 border-b border-slate-200">
-                {[
-                    { id: 'Invoice List', label: 'Invoices' },
-                    { id: 'Pending Invoice List', label: 'Pending' },
-                    { id: 'Reconciliation', label: 'Reconciliation' },
-                    { id: 'Credit Memo', label: 'Credit Memo' },
-                ].map(tab => (
+            {/* Top Blue Header Banner (matching Screenshot 1) */}
+            <div className="bg-gradient-to-r from-[#0073d1] to-[#0082e6] rounded-2xl px-6 py-4 text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
+                <div>
+                    <div className="inline-flex items-center gap-1.5 bg-white/15 text-white/95 text-[11px] font-medium px-2.5 py-0.5 rounded-full mb-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-white"></span>
+                        <span>Billing / Invoices</span>
+                    </div>
+                    <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+                        {activeTab === 'Pending Invoice List'
+                            ? 'Pending Invoice'
+                            : activeTab === 'Invoice List'
+                            ? 'Invoice List'
+                            : activeTab === 'Reconciliation'
+                            ? 'Reconciliation'
+                            : 'Credit Memo'}
+                    </h1>
+                </div>
+
+                <div className="flex items-center gap-2 self-start sm:self-center">
                     <button
-                        key={tab.id}
-                        id={`tab-${tab.id.toLowerCase().replace(/\s+/g, '-')}`}
-                        onClick={() => setActiveTab(tab.id)}
-                        className={`px-4 py-2 text-sm font-medium border-t border-x rounded-t-lg transition-colors relative top-[1px] ${
-                            activeTab === tab.id
-                                ? 'bg-white border-slate-200 text-blue-700 border-b-transparent font-semibold'
-                                : 'bg-slate-100 border-transparent text-slate-500 hover:bg-slate-200'
-                        }`}
+                        type="button"
+                        onClick={() => {
+                            if (activeTab === 'Pending Invoice List') pendingListRef.current?.printPdf();
+                            else window.print();
+                        }}
+                        className="bg-white/15 hover:bg-white/25 border border-white/25 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold flex flex-col items-center justify-center leading-tight transition-colors cursor-pointer min-w-[52px]"
+                        title="Print / Export PDF"
                     >
-                        {tab.label}
+                        <Plus className="w-3.5 h-3.5 mb-0.5" />
+                        <span>PDF</span>
                     </button>
-                ))}
+                    <button
+                        type="button"
+                        onClick={() => {
+                            if (activeTab === 'Pending Invoice List') pendingListRef.current?.exportCsv();
+                            else showToast('info', 'Switch to Pending Invoice List to export pending orders.');
+                        }}
+                        className="bg-white/15 hover:bg-white/25 border border-white/25 text-white px-3.5 py-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                        title="Export Excel / CSV"
+                    >
+                        Excel
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            if (activeTab === 'Pending Invoice List') pendingListRef.current?.focusSearch();
+                        }}
+                        className="bg-white hover:bg-blue-50 text-[#0073d1] px-4 py-1.5 rounded-lg text-xs font-bold flex flex-col items-center justify-center leading-tight shadow-xs transition-colors cursor-pointer min-w-[60px]"
+                        title="Search"
+                    >
+                        <Search className="w-3.5 h-3.5 mb-0.5" />
+                        <span>Search</span>
+                    </button>
+                </div>
             </div>
 
-            {/* ── INVOICE LIST TAB (new modular component) ────────────────── */}
-            {activeTab === 'Invoice List' && (
-                <InvoiceList
-                    onNewInvoice={() => navigate('/finance/billing/new')}
-                    onViewDetail={(bill) => setDetailBill(bill)}
-                    onRecordPayment={(bill) => openPaymentModal(bill)}
-                    onPrint={handlePrint}
-                    onPrintReceipt={handlePrintReceipt}
-                    onCancel={(id) => setBillToCancel(id)}
-                />
-            )}
-            {/* ── PENDING INVOICE LIST TAB ────────────────── */}
-            {activeTab === 'Pending Invoice List' && (
-                <PendingInvoiceList onBillOrder={handleBillOrders} />
-            )}
+            {/* Main White Card Container */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                {/* Clean Underline Tab Bar */}
+                <div className="flex border-b border-slate-200 overflow-x-auto print:hidden">
+                    {[
+                        { id: 'Invoice List', label: 'Invoice List' },
+                        { id: 'Pending Invoice List', label: 'Pending Invoice List' },
+                        { id: 'Reconciliation', label: 'Reconciliation' },
+                        { id: 'Credit Memo', label: 'Credit Memo' },
+                    ].map(tab => (
+                        <button
+                            key={tab.id}
+                            id={`tab-${tab.id.toLowerCase().replace(/\s+/g, '-')}`}
+                            onClick={() => setActiveTab(tab.id)}
+                            className={`flex-1 min-w-[140px] py-3.5 px-4 text-sm text-center transition-colors relative cursor-pointer whitespace-nowrap ${
+                                activeTab === tab.id
+                                    ? 'text-[#0073d1] font-semibold after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2.5px] after:bg-[#0073d1]'
+                                    : 'text-slate-600 hover:text-slate-800 hover:bg-slate-50/70 font-medium'
+                            }`}
+                        >
+                            {tab.label}
+                        </button>
+                    ))}
+                </div>
 
+                {/* Tab Content */}
+                <div className="p-4 sm:p-5">
+                    {/* ── INVOICE LIST TAB (new modular component) ────────────────── */}
+                    {activeTab === 'Invoice List' && (
+                        <InvoiceList
+                            onNewInvoice={() => navigate('/finance/billing/new')}
+                            onViewDetail={(bill) => setDetailBill(bill)}
+                            onRecordPayment={(bill) => openPaymentModal(bill)}
+                            onPrint={handlePrint}
+                            onPrintReceipt={handlePrintReceipt}
+                            onCancel={(id) => setBillToCancel(id)}
+                        />
+                    )}
+                    {/* ── PENDING INVOICE LIST TAB ────────────────── */}
+                    {activeTab === 'Pending Invoice List' && (
+                        <PendingInvoiceList ref={pendingListRef} onBillOrder={handleBillOrders} />
+                    )}
 
+                    {/* ── RECONCILIATION TAB ──────────────────────── */}
+                    {activeTab === 'Reconciliation' && <CashierReconciliation />}
 
-            {/* ── RECONCILIATION TAB ──────────────────────── */}
-            {activeTab === 'Reconciliation' && <CashierReconciliation />}
+                    {/* ── CREDIT MEMO TAB ─────────────────────────── */}
+                    {activeTab === 'Credit Memo' && (
+                        <div className="py-12 text-center text-slate-400 text-sm">
+                            <FileText className="w-10 h-10 mx-auto mb-2 text-slate-200" />
+                            <p className="font-medium text-slate-500">Credit Memos</p>
+                            <p className="text-xs text-slate-400 mt-1">Select an invoice from the Invoice List to issue a credit memo.</p>
+                        </div>
+                    )}
+                </div>
+            </div>
 
 
             {/* CANCEL CONFIRMATION MODAL */}

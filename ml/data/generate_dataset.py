@@ -26,11 +26,12 @@ BASE_DIR = Path(__file__).resolve().parent
 TEMPLATES_DIR = BASE_DIR / "templates"
 
 FUTURE_DATES = [
-    "today", "tomorrow", "tmrw", "next monday", "next tuesday", "next wednesday",
-    "next thursday", "next friday", "next saturday", "next sunday",
+    "today", "tomorrow", "tmrw", "day after tomorrow",
+    "this monday", "this tuesday", "this wednesday", "this thursday", "this friday", "this saturday", "this sunday",
+    "next monday", "next tuesday", "next wednesday", "next thursday", "next friday", "next saturday", "next sunday",
     "15 Jan", "12 Feb", "08 Mar", "21 Apr", "10 May", "18 Jun",
-    "04 Jul", "19 Aug", "22 Sep", "14 Oct", "26 Nov", "20 Dec",
-    "26/11", "01 Dec 2026"
+    "04 Jul", "19 Aug", "22 Sep", "14 Oct", "26 nov", "20 Dec",
+    "26/11", "26-11-2026", "01 Dec 2026"
 ]
 PAST_DATES = [
     "today", "yesterday", "last monday", "last tuesday", "last wednesday",
@@ -40,8 +41,9 @@ PAST_DATES = [
     "26/11"
 ]
 TIMES = [
-    "9am", "9:00 am", "09:30", "10am", "10:30am", "11:00", "14:00",
-    "2pm", "4:30pm", "4:30 pm", "14:30", "16:00", "16:15", "7pm", "18:30"
+    "9am", "9:00 am", "09:30", "10am", "10:30am", "11am", "11:00", "14:00",
+    "2pm", "3pm", "4pm", "5pm", "4:30pm", "4:30 pm", "14:30", "1530", "16:00",
+    "16:15", "16:30", "7pm", "18:30", "at 4", "4 baje"
 ]
 
 IMPERATIVE_STARTS = (
@@ -85,6 +87,7 @@ INTENT_LIST = [
     "GET_VISITS",
     "GET_CHIEF_COMPLAINT",
     "BOOK_APPOINTMENT",
+    "REGISTER_PATIENT",
     "LIST_DOCTORS",
     "AVAILABLE_SLOTS",
     "TODAY_APPOINTMENTS",
@@ -140,6 +143,7 @@ def apply_synonyms(text: str, synonyms: dict) -> str:
             if pattern.search(text):
                 text = pattern.sub(random.choice(choices), text, count=1)
                 break
+    text = re.sub(r"\ban\s+(booking|slot|consultation|visit)\b", r"a \1", text, flags=re.IGNORECASE)
     return text
 
 
@@ -440,9 +444,35 @@ def build_all(preview_only: bool = False, print_100: bool = False):
     for _ in range(25):
         test_rows.extend(generate_context_dependent_examples(pool, use_test_pool=True))
 
-    # Merge staff_sentences_template.csv into training only
-    staff_rows = load_staff_csv(BASE_DIR / "staff_sentences_template.csv")
-    train_rows.extend(staff_rows)
+    # Merge staff_sentences.csv (70% train / 30% held-out) or staff_sentences_template.csv into training only
+    staff_real = BASE_DIR / "staff_sentences.csv"
+    if staff_real.exists():
+        staff_all = load_staff_csv(staff_real)
+        random.shuffle(staff_all)
+        split_idx = int(len(staff_all) * 0.70)
+        train_rows.extend(staff_all[:split_idx])
+    else:
+        staff_rows = load_staff_csv(BASE_DIR / "staff_sentences_template.csv")
+        train_rows.extend(staff_rows)
+
+    def deduplicate_and_resolve_conflicts(rows: list) -> list:
+        by_key = {}
+        conflicted_keys = set()
+        for r in rows:
+            key = (r["text"].strip().lower(), r["expecting"], r["last_patient"].strip().lower())
+            if key in conflicted_keys:
+                continue
+            if key in by_key:
+                if by_key[key]["intent"] != r["intent"]:
+                    conflicted_keys.add(key)
+                    del by_key[key]
+            else:
+                by_key[key] = r
+        return list(by_key.values())
+
+    train_rows = deduplicate_and_resolve_conflicts(train_rows)
+    val_rows = deduplicate_and_resolve_conflicts(val_rows)
+    test_rows = deduplicate_and_resolve_conflicts(test_rows)
 
     random.shuffle(train_rows)
     random.shuffle(val_rows)

@@ -8,9 +8,13 @@
  * Move to Redis or a database table before multi-instance production deployments.
  */
 
+export type PendingActionType = 'book_appointment' | 'register_patient';
+
 export interface PendingAction {
   id: string;
+  type?: PendingActionType;
   userId: string;
+  // Booking fields
   patientId: string;
   patientName: string;
   doctorId: string;
@@ -19,6 +23,13 @@ export interface PendingAction {
   department?: string;
   date: string; // YYYY-MM-DD
   time: string; // HH:MM
+  // Registration fields (when type === 'register_patient')
+  firstName?: string;
+  lastName?: string;
+  dob?: string; // YYYY-MM-DD
+  gender?: 'Male' | 'Female' | 'Other';
+  phone?: string;
+  overrideDuplicate?: boolean;
   expiresAt: number; // Unix timestamp ms
 }
 

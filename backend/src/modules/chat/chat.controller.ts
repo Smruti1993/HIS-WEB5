@@ -13,6 +13,9 @@ import { ChatRequest } from './resolveChatUser';
 import { normalizeRole } from './roleUtils';
 import { supabaseAdmin } from '../../lib/supabase';
 import { getPendingAction, consumePendingAction, wasRecentlyConsumed, purgeExpiredPendingActions } from './pendingActionStore';
+import { PATIENT_REGISTRATION_ROLES } from './toolExecutor';
+import { findDuplicatePatients } from './tools/registerPatient';
+import { getPatientCardButtons } from './nlu/responseFormatter';
 import { purgeExpired } from './toolCache';
 import { purgeExpiredDialogueStates } from './nlu/dialogueState';
 import { checkRateLimit } from './rateLimiter';
@@ -75,14 +78,26 @@ router.post('/', async (req: ChatRequest, res: Response): Promise<void> => {
       reply: output.reply,
       buttons: output.buttons,
       pendingAction: output.pendingAction
-        ? {
-            actionId: output.pendingAction.id,
-            patientName: output.pendingAction.patientName,
-            doctorName: output.pendingAction.doctorName,
-            department: output.pendingAction.department,
-            date: output.pendingAction.date,
-            time: output.pendingAction.time,
-          }
+        ? output.pendingAction.type === 'register_patient'
+          ? {
+              type: 'register_patient',
+              actionId: output.pendingAction.id,
+              patientName: output.pendingAction.patientName,
+              firstName: output.pendingAction.firstName,
+              lastName: output.pendingAction.lastName,
+              dob: output.pendingAction.dob,
+              gender: output.pendingAction.gender,
+              phoneLast4: output.pendingAction.phone ? output.pendingAction.phone.slice(-4) : undefined,
+            }
+          : {
+              type: 'book_appointment',
+              actionId: output.pendingAction.id,
+              patientName: output.pendingAction.patientName,
+              doctorName: output.pendingAction.doctorName,
+              department: output.pendingAction.department,
+              date: output.pendingAction.date,
+              time: output.pendingAction.time,
+            }
         : undefined,
     });
   } catch (err: any) {
@@ -128,8 +143,97 @@ router.post('/confirm-action', async (req: ChatRequest, res: Response): Promise<
     return;
   }
 
-  // 3. Role check: Verify normalized role is permitted to book (excludes lab)
+  // 3. Role check
   const canonicalRole = normalizeRole(chatUser.role);
+  if (peeked.type === 'register_patient') {
+    if (!PATIENT_REGISTRATION_ROLES.has(canonicalRole)) {
+      res.status(403).json({
+        error: `Role '${canonicalRole}' is not authorized to register patients.`,
+      });
+      return;
+    }
+
+    const action = consumePendingAction(actionId);
+    if (!action) {
+      res.status(409).json({
+        error: 'This registration confirmation has already been processed.',
+      });
+      return;
+    }
+
+    if (!action.overrideDuplicate) {
+      const dups = await findDuplicatePatients({
+        firstName: action.firstName || '',
+        lastName: action.lastName || '',
+        dob: action.dob || '',
+        phone: action.phone || '',
+      });
+      if (dups.length > 0) {
+        res.status(409).json({
+          error: `A matching patient record (${dups[0].name}) already exists. Please use the existing patient or confirm duplicate override.`,
+        });
+        return;
+      }
+    }
+
+    const newPatientPayload = {
+      id: String(Date.now()),
+      first_name: action.firstName || '',
+      last_name: action.lastName || '',
+      dob: action.dob || '',
+      gender: action.gender || 'Male',
+      phone: action.phone || '',
+      email: '',
+      address: '',
+      registration_date: new Date().toISOString(),
+      photo_url: null,
+    };
+
+    const { data: newPatient, error: regError } = await supabaseAdmin
+      .from('patients')
+      .insert(newPatientPayload)
+      .select('*')
+      .single();
+
+    if (regError) {
+      console.error('[confirmAction] Database error creating patient:', regError.message);
+      res.status(500).json({
+        error: `Failed to register patient in database: ${regError.message}`,
+      });
+      return;
+    }
+
+    try {
+      await supabaseAdmin.from('ai_chat_audit').insert({
+        user_id: chatUser.id,
+        role: canonicalRole,
+        user_message: `Confirmed patient registration [REDACTED]`,
+        tool_name: 'confirm_register_patient',
+        tool_args: {
+          actionId,
+          patientId: newPatient?.id,
+          gender: action.gender,
+          overrideDuplicate: Boolean(action.overrideDuplicate),
+          _path: 'button',
+          _intent: 'REGISTER_PATIENT',
+        },
+        patient_id: null,
+        status: 'ok',
+      });
+    } catch (auditErr: any) {
+      console.warn('[confirmAction] Audit log write warning:', auditErr.message);
+    }
+
+    res.json({
+      success: true,
+      message: `Patient **${action.patientName}** registered successfully (ID: ${newPatient?.id}).`,
+      patientId: newPatient?.id,
+      patient: newPatient,
+      buttons: getPatientCardButtons(String(newPatient?.id || ''), canonicalRole),
+    });
+    return;
+  }
+
   const canBook = ['administrator', 'doctor', 'nurse', 'receptionist'].includes(canonicalRole);
   if (!canBook) {
     res.status(403).json({

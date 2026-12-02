@@ -94,14 +94,18 @@ def softmax_2d(logits: np.ndarray) -> np.ndarray:
 
 
 def compute_metrics(y_true: list, y_pred: list, max_probs: np.ndarray, labels: list, conf_threshold: float = 0.75):
-    label_to_idx = {l: i for i, l in enumerate(labels)}
-    cm = np.zeros((len(labels), len(labels)), dtype=int)
+    all_labels = list(labels)
+    for yt in y_true:
+        if yt not in all_labels:
+            all_labels.append(yt)
+    label_to_idx = {l: i for i, l in enumerate(all_labels)}
+    cm = np.zeros((len(all_labels), len(all_labels)), dtype=int)
     for yt, yp in zip(y_true, y_pred):
         cm[label_to_idx[yt], label_to_idx[yp]] += 1
 
     per_class = {}
     f1s = []
-    for i, lbl in enumerate(labels):
+    for i, lbl in enumerate(all_labels):
         tp = int(cm[i, i])
         fp = int(cm[:, i].sum() - tp)
         fn = int(cm[i, :].sum() - tp)
@@ -253,6 +257,15 @@ def run_onnx_eval():
 
     with open(metrics_path, "w", encoding="utf-8") as f:
         json.dump(existing_metrics, f, indent=2)
+
+    manifest_path = ARTIFACTS_DIR / "manifest.json"
+    if manifest_path.exists():
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["metrics"] = existing_metrics
+            manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        except Exception as exc:
+            print(f"Warning: could not update manifest.json metrics: {exc}")
 
     with open(ARTIFACTS_DIR / "failures.json", "w", encoding="utf-8") as f:
         json.dump(

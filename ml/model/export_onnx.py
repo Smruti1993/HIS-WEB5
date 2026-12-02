@@ -5,7 +5,10 @@ Exports trained best_model.pt to ml/artifacts/model.onnx (static shape [1, 48])
 and verifies PyTorch vs ONNXRuntime numerical parity.
 """
 
+import hashlib
 import json
+import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 import numpy as np
 import onnx
@@ -77,6 +80,42 @@ def main():
     max_diff = float(np.max(np.abs(pt_int.numpy() - ort_int)))
     print(f"PyTorch vs ONNX max logit diff: {max_diff:.6e}")
     assert max_diff < 1e-4, "ONNX parity check failed!"
+
+    def sha256_file(p: Path) -> str:
+        h = hashlib.sha256()
+        with open(p, "rb") as f:
+            for chunk in iter(lambda: f.read(65536), b""):
+                h.update(chunk)
+        return h.hexdigest()
+
+    try:
+        git_commit = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=str(BASE_DIR.parent), text=True
+        ).strip()
+    except Exception:
+        git_commit = "unknown"
+
+    metrics_path = ARTIFACTS_DIR / "metrics.json"
+    metrics_data = json.loads(metrics_path.read_text(encoding="utf-8")) if metrics_path.exists() else {}
+
+    manifest = {
+        "schema_version": 1,
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "git_commit": git_commit,
+        "vocab_size": len(tokenizer.vocab),
+        "word_emb_rows": int(model.word_emb.weight.shape[0]),
+        "num_intents": len(labels["intents"]),
+        "num_entities": len(labels["entities"]),
+        "sha256": {
+            "model.onnx": sha256_file(ARTIFACTS_DIR / "model.onnx"),
+            "vocab.json": sha256_file(ARTIFACTS_DIR / "vocab.json"),
+            "labels.json": sha256_file(ARTIFACTS_DIR / "labels.json"),
+        },
+        "metrics": metrics_data,
+    }
+    manifest_path = ARTIFACTS_DIR / "manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    print(f"Wrote bundle manifest to {manifest_path}")
 
 
 if __name__ == "__main__":

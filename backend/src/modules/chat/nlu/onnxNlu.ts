@@ -6,6 +6,7 @@
  * Never crashes the server if model.onnx is not present — returns null so
  * agent.ts seamlessly falls back to ruleEngine.ts.
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -57,19 +58,69 @@ function resolveArtifactsDir(): string | null {
   return null;
 }
 
-export async function initOnnxNlu(): Promise<boolean> {
-  if (session) return true;
-  const dir = resolveArtifactsDir();
+function sha256File(filePath: string): string {
+  const hash = crypto.createHash('sha256');
+  hash.update(fs.readFileSync(filePath));
+  return hash.digest('hex');
+}
+
+export function resetOnnxNluForTest(): void {
+  session = null;
+  vocab = null;
+  intents = [];
+  entityTags = [];
+}
+
+export async function initOnnxNlu(dirOverride?: string): Promise<boolean> {
+  if (session && !dirOverride) return true;
+  const dir = dirOverride || resolveArtifactsDir();
   if (!dir) {
     console.warn('[onnxNlu] model.onnx not found in artifacts — using ruleEngine fallback');
     return false;
   }
 
   try {
-    ortModule = await import('onnxruntime-node');
+    const manifestPath = path.join(dir, 'manifest.json');
+    if (!fs.existsSync(manifestPath)) {
+      console.warn('[onnxNlu] Refusing to load model: manifest.json missing — using ruleEngine fallback');
+      session = null;
+      return false;
+    }
+
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const expectedHashes = manifest?.sha256 || {};
+    for (const file of ['model.onnx', 'vocab.json', 'labels.json']) {
+      const fp = path.join(dir, file);
+      if (!fs.existsSync(fp)) {
+        console.warn(`[onnxNlu] Refusing to load model: ${file} missing — using ruleEngine fallback`);
+        session = null;
+        return false;
+      }
+      const actual = sha256File(fp);
+      if (!expectedHashes[file] || actual !== expectedHashes[file]) {
+        console.warn(`[onnxNlu] Refusing to load model: sha256 mismatch for ${file} — using ruleEngine fallback`);
+        session = null;
+        return false;
+      }
+    }
+
     const vocabData = JSON.parse(fs.readFileSync(path.join(dir, 'vocab.json'), 'utf8'));
     const labelsData = JSON.parse(fs.readFileSync(path.join(dir, 'labels.json'), 'utf8'));
+    const actualVocabSize = Object.keys(vocabData.vocab || {}).length;
+    if (
+      typeof manifest.vocab_size !== 'number' ||
+      typeof manifest.word_emb_rows !== 'number' ||
+      actualVocabSize !== manifest.vocab_size ||
+      manifest.vocab_size !== manifest.word_emb_rows
+    ) {
+      console.warn(
+        `[onnxNlu] Refusing to load model: vocab_size (${actualVocabSize}) / manifest.vocab_size (${manifest.vocab_size}) / word_emb_rows (${manifest.word_emb_rows}) mismatch — using ruleEngine fallback`
+      );
+      session = null;
+      return false;
+    }
 
+    ortModule = await import('onnxruntime-node');
     vocab = vocabData.vocab;
     intents = labelsData.intents || [];
     entityTags = labelsData.entities || [];
@@ -77,7 +128,7 @@ export async function initOnnxNlu(): Promise<boolean> {
     session = await ortModule.InferenceSession.create(path.join(dir, 'model.onnx'), {
       executionProviders: ['cpu'],
     });
-    console.log(`[onnxNlu] Loaded model.onnx (${intents.length} intents, vocab=${Object.keys(vocab!).length})`);
+    console.log(`[onnxNlu] Loaded model.onnx (${intents.length} intents, vocab=${actualVocabSize}, sha256 verified)`);
     return true;
   } catch (err: any) {
     console.warn('[onnxNlu] Failed to load ONNX model (falling back to ruleEngine):', err?.message || err);

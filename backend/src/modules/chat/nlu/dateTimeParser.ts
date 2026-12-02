@@ -156,7 +156,96 @@ export function parseTime24(rawText: string): string | null {
     return `${pad2(h)}:${pad2(m)}`;
   }
 
+  // 4-digit 24-hour military format: "1530", "0930"
+  const milMatch = text.match(/\b([01]\d|2[0-3])([0-5]\d)\b/);
+  if (milMatch) {
+    const h = Number(milMatch[1]);
+    const m = Number(milMatch[2]);
+    return `${pad2(h)}:${pad2(m)}`;
+  }
+
+  // Informal hour without am/pm: "at 4", "4 baje" (clinic hours: 1-7 -> PM, 8-12 -> AM/noon)
+  const informalMatch = text.match(/\b(?:at\s+(1[0-2]|0?[1-9])|(1[0-2]|0?[1-9])\s*baje)\b/);
+  if (informalMatch) {
+    let h = Number(informalMatch[1] || informalMatch[2]);
+    if (h >= 1 && h <= 7) h += 12;
+    return `${pad2(h)}:00`;
+  }
+
   return null;
+}
+
+/**
+ * Parse a date of birth (must include a 4-digit year, must not be in the future).
+ */
+export function parseDobIST(rawText: string): { dob?: string; error?: string } {
+  const text = (rawText || '').trim().toLowerCase();
+  if (!text) return {};
+  const { isoDate: today } = getISTNowParts();
+
+  let candidate: string | null = null;
+
+  // ISO YYYY-MM-DD
+  const isoMatch = text.match(/\b((?:19|20)\d{2})-(\d{1,2})-(\d{1,2})\b/);
+  if (isoMatch) {
+    const y = Number(isoMatch[1]);
+    const m = Number(isoMatch[2]);
+    const d = Number(isoMatch[3]);
+    if (isValidCalendarDate(y, m, d)) {
+      candidate = `${y}-${pad2(m)}-${pad2(d)}`;
+    }
+  }
+
+  // DD/MM/YYYY or DD-MM-YYYY
+  if (!candidate) {
+    const slashMatch = text.match(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-]((?:19|20)\d{2})\b/);
+    if (slashMatch) {
+      const d = Number(slashMatch[1]);
+      const m = Number(slashMatch[2]);
+      const y = Number(slashMatch[3]);
+      if (isValidCalendarDate(y, m, d)) {
+        candidate = `${y}-${pad2(m)}-${pad2(d)}`;
+      }
+    }
+  }
+
+  // "12 Mar 1985" or "12 March 1985"
+  if (!candidate) {
+    const monthNameRegex = new RegExp(
+      `\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(${Object.keys(MONTHS).join('|')})(?:,|\\s)+((?:19|20)\\d{2})\\b`
+    );
+    const mMatch = text.match(monthNameRegex);
+    if (mMatch) {
+      const d = Number(mMatch[1]);
+      const m = MONTHS[mMatch[2]];
+      const y = Number(mMatch[3]);
+      if (isValidCalendarDate(y, m, d)) {
+        candidate = `${y}-${pad2(m)}-${pad2(d)}`;
+      }
+    }
+  }
+
+  if (!candidate) return {};
+  if (candidate > today) {
+    return { error: `Date of birth (${candidate}) cannot be in the future.` };
+  }
+  return { dob: candidate };
+}
+
+export function parseAgeFromText(rawText: string): number | null {
+  const text = (rawText || '').trim().toLowerCase();
+  const m = text.match(/^(?:age\s*(?:is|:)?\s*)?(\d{1,3})(?:\s*(?:yrs?|years?(?:\s+old)?))?$/);
+  if (!m) return null;
+  const age = Number(m[1]);
+  if (age < 0 || age > 120) return null;
+  return age;
+}
+
+export function dobFromAgeIST(age: number): string {
+  const { year, month, day } = getISTNowParts();
+  const birthYear = year - age;
+  const safeDay = month === 2 && day === 29 && !isValidCalendarDate(birthYear, 2, 29) ? 28 : day;
+  return `${birthYear}-${pad2(month)}-${pad2(safeDay)}`;
 }
 
 export function formatDisplayDate(yyyyMmDd?: string | null): string {

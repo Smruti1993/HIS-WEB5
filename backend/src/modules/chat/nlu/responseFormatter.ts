@@ -14,13 +14,19 @@ export interface ChatButton {
   variant?: 'primary' | 'secondary' | 'danger';
 }
 
-export function getMainButtons(_role?: string): ChatButton[] {
-  return [
+export function getMainButtons(role?: string): ChatButton[] {
+  const canonical = normalizeRole(role || '');
+  const canRegister = ['administrator', 'receptionist', 'nurse'].includes(canonical);
+  const buttons: ChatButton[] = [
     { label: "Today's appointments", action: { type: 'TODAY_APPOINTMENTS' } },
     { label: 'List doctors', action: { type: 'LIST_DOCTORS' } },
     { label: 'Dashboard stats', action: { type: 'DASHBOARD_STATS' } },
-    { label: 'Help', action: { type: 'HELP' } },
   ];
+  if (canRegister) {
+    buttons.push({ label: 'Register patient', action: { type: 'START_REGISTRATION' } });
+  }
+  buttons.push({ label: 'Help', action: { type: 'HELP' } });
+  return buttons;
 }
 
 export function getPatientCardButtons(patientId: string, role: string): ChatButton[] {

@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useData } from '../context/DataContext';
-import { DatePicker } from '../components/DatePicker';
-import { User, Activity, FileText, FlaskConical, Stethoscope, Microscope, X, Calendar, AlertTriangle, ChevronRight, Bell, Save, Receipt, DollarSign } from 'lucide-react';
-import { Appointment, ServiceOrder, Prescription, PrescriptionItem } from '../types';
+import { User, Activity, FileText, FlaskConical, Stethoscope, Microscope, X, Calendar, AlertTriangle, ChevronRight, ChevronDown, ChevronUp, Bell, Save, Receipt, DollarSign, ClipboardList } from 'lucide-react';
+import { Appointment, ServiceOrder, Prescription, PrescriptionItem, EmployeeRole } from '../types';
 import { useNavigate } from 'react-router-dom';
 
 const VitalIndicator = ({ value, paramName, unit, light, vitalSignParameters }: { 
@@ -548,21 +547,34 @@ const EMRModal = ({ patientId, onClose }: { patientId: string, onClose: () => vo
 };
 
 export const DoctorWorkbench = () => {
-  const { appointments, patients, vitals, diagnoses, allergies, saveVitalSign, updateAppointment, bills, vitalSignParameters, serviceOrders, prescriptions } = useData();
+  const {
+    appointments, patients, vitals, diagnoses, allergies,
+    saveVitalSign, updateAppointment, vitalSignParameters,
+    serviceOrders, prescriptions, employees, departments, user, formatCurrency
+  } = useData();
   const navigate = useNavigate();
 
   // --- EMR State ---
   const [showEMR, setShowEMR] = useState(false);
   const [emrPatientId, setEmrPatientId] = useState<string | null>(null);
 
-  // --- Pending Invoices Modal State ---
   // --- Pending Balance Modal State ---
   const [pendingModal, setPendingModal] = useState<{ patientName: string; data: PendingSection } | null>(null);
 
   // --- Filter State ---
-  const [visitDate, setVisitDate] = useState(new Date().toISOString().split('T')[0]);
-  const [activeTab, setActiveTab] = useState<'Outpatient' | 'Referral' | 'My Appointments'>('Outpatient');
-  const [subTab, setSubTab] = useState<'Checked-In' | 'Checked-Out' | 'All'>('Checked-In');
+  const todayStr = new Date().toISOString().split('T')[0];
+  const [mrnFilter, setMrnFilter] = useState('');
+  const [patientNameFilter, setPatientNameFilter] = useState('');
+  const [departmentFilter, setDepartmentFilter] = useState('');
+  const [consultantFilter, setConsultantFilter] = useState('');
+  const [filterByDept, setFilterByDept] = useState(false);
+  const [visitDateFrom, setVisitDateFrom] = useState(todayStr);
+  const [visitDateTo, setVisitDateTo] = useState(todayStr);
+  const [visitTypeFilter, setVisitTypeFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('All Status');
+
+  const [subTab, setSubTab] = useState<'Checked-In' | 'Checked-Out' | 'Not Checked-In'>('Checked-In');
+  const [expandedAptId, setExpandedAptId] = useState<string | null>(null);
 
   // --- Vitals Modal ---
   const [showVitalsModal, setShowVitalsModal] = useState(false);
@@ -571,17 +583,73 @@ export const DoctorWorkbench = () => {
       bpSystolic: '', bpDiastolic: '', temperature: '', pulse: '', weight: '', height: '', spo2: ''
   });
 
-  // --- Filtering Logic ---
-  const filteredAppointments = appointments.filter(apt => {
-      const isDateMatch = apt.date === visitDate;
-      
-      // Sub-tab logic based on status
-      let isStatusMatch = true;
-      if (subTab === 'Checked-In') isStatusMatch = ['Checked-In', 'In-Consultation', 'Scheduled'].includes(apt.status);
-      else if (subTab === 'Checked-Out') isStatusMatch = ['Completed', 'Checked-Out'].includes(apt.status);
-      
-      return isDateMatch && isStatusMatch;
-  });
+  const doctorsList = useMemo(
+    () => employees.filter(e => e.role === EmployeeRole.DOCTOR),
+    [employees]
+  );
+
+  // --- Base Filtering (before sub-tab split so tab counts are accurate) ---
+  const baseFilteredAppointments = useMemo(() => {
+    return appointments.filter(apt => {
+      if (visitDateFrom && apt.date < visitDateFrom) return false;
+      if (visitDateTo && apt.date > visitDateTo) return false;
+
+      const patient = patients.find(p => p.id === apt.patientId);
+      const mrn = patient?.id || apt.patientId || '';
+      const fullName = patient ? `${patient.firstName} ${patient.lastName}`.toLowerCase() : '';
+
+      if (mrnFilter && !mrn.toLowerCase().includes(mrnFilter.toLowerCase())) return false;
+      if (patientNameFilter && !fullName.includes(patientNameFilter.toLowerCase())) return false;
+
+      if (departmentFilter && apt.departmentId !== departmentFilter) return false;
+      if (filterByDept && !departmentFilter && (user as any)?.departmentId && apt.departmentId !== (user as any).departmentId) return false;
+
+      if (consultantFilter && apt.doctorId !== consultantFilter) return false;
+      if (visitTypeFilter && (apt.visitType || 'New Visit') !== visitTypeFilter) return false;
+      if (statusFilter !== 'All Status' && apt.status !== statusFilter) return false;
+
+      return true;
+    }).sort((a, b) => {
+      const da = `${a.date} ${a.time || ''}`;
+      const db = `${b.date} ${b.time || ''}`;
+      return da.localeCompare(db);
+    });
+  }, [
+    appointments, patients, mrnFilter, patientNameFilter,
+    departmentFilter, consultantFilter, filterByDept,
+    visitDateFrom, visitDateTo, visitTypeFilter, statusFilter, user
+  ]);
+
+  const checkedInApts = useMemo(
+    () => baseFilteredAppointments.filter(a => ['Checked-In', 'In-Consultation'].includes(a.status)),
+    [baseFilteredAppointments]
+  );
+  const checkedOutApts = useMemo(
+    () => baseFilteredAppointments.filter(a => ['Completed', 'Checked-Out'].includes(a.status)),
+    [baseFilteredAppointments]
+  );
+  const notCheckedInApts = useMemo(
+    () => baseFilteredAppointments.filter(a => a.status === 'Scheduled'),
+    [baseFilteredAppointments]
+  );
+
+  const filteredAppointments = useMemo(() => {
+    if (subTab === 'Checked-In') return checkedInApts;
+    if (subTab === 'Checked-Out') return checkedOutApts;
+    return notCheckedInApts;
+  }, [subTab, checkedInApts, checkedOutApts, notCheckedInApts]);
+
+  const handleClearFilters = () => {
+    setMrnFilter('');
+    setPatientNameFilter('');
+    setDepartmentFilter('');
+    setConsultantFilter('');
+    setFilterByDept(false);
+    setVisitDateFrom(todayStr);
+    setVisitDateTo(todayStr);
+    setVisitTypeFilter('');
+    setStatusFilter('All Status');
+  };
 
   // Get appointment IDs for this patient
   const getPatientAptIds = (patientId: string) =>
@@ -649,8 +717,7 @@ export const DoctorWorkbench = () => {
           height: Number(vitalsForm.height),
           spo2: Number(vitalsForm.spo2)
       });
-      
-      // Auto update status to In-Consultation if strictly Checked-In
+
       if (selectedAppointment.status === 'Checked-In' || selectedAppointment.status === 'Scheduled') {
           updateAppointment(selectedAppointment.id, { status: 'In-Consultation' });
       }
@@ -680,8 +747,17 @@ export const DoctorWorkbench = () => {
       });
   };
 
+  const formatApptTime = (timeStr?: string) => {
+    if (!timeStr) return '—';
+    const [h, m] = timeStr.split(':').map(Number);
+    if (isNaN(h) || isNaN(m)) return timeStr;
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    const hr = h % 12 || 12;
+    return `${String(hr).padStart(2, '0')}:${String(m).padStart(2, '0')} ${ampm}`;
+  };
+
   return (
-    <div className="flex flex-col h-full bg-[#f8fafc] -m-6 p-6 overflow-hidden">
+    <div className="flex flex-col h-full bg-[#f4f7fb] -m-6 p-4 sm:p-5 overflow-hidden gap-4">
       {pendingModal && (
           <PendingBalanceModal
               patientName={pendingModal.patientName}
@@ -689,324 +765,464 @@ export const DoctorWorkbench = () => {
               onClose={() => setPendingModal(null)}
           />
       )}
-      
-      {/* Header Area */}
-      <div className="flex items-center justify-between mb-6 shrink-0">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">Doctor Workbench</h1>
-            <p className="text-sm text-slate-500 font-medium">Manage patient appointments and clinical records</p>
+
+      {/* Top Filter Card (matching Screenshot 1) */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 shrink-0 space-y-3">
+        {/* Row 1 */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center">
+          <div className="lg:col-span-2 flex items-center gap-2">
+            <label className="text-xs font-medium text-slate-600 whitespace-nowrap">MRN</label>
+            <input
+              type="text"
+              placeholder="Enter MRN"
+              value={mrnFilter}
+              onChange={e => setMrnFilter(e.target.value)}
+              className="w-full h-9 border border-slate-200 rounded-lg px-3 text-xs bg-slate-50/70 focus:bg-white focus:border-[#0073d1] focus:ring-2 focus:ring-[#0073d1]/15 outline-none transition-all"
+            />
           </div>
-          
-          <div className="flex bg-white p-1 rounded-xl shadow-sm border border-slate-200">
-              {['Outpatient', 'Referral', 'My Appointments'].map(tab => (
-                  <button
-                      key={tab}
-                      onClick={() => setActiveTab(tab as any)}
-                      className={`px-6 py-2 text-sm font-bold rounded-lg transition-all ${
-                          activeTab === tab 
-                          ? 'bg-indigo-600 text-white shadow-md' 
-                          : 'text-slate-500 hover:text-indigo-600 hover:bg-indigo-50'
-                      }`}
-                  >
-                      {tab}
-                  </button>
-              ))}
+
+          <div className="lg:col-span-4 flex items-center gap-2">
+            <label className="text-xs font-medium text-slate-600 whitespace-nowrap">Patient Name</label>
+            <input
+              type="text"
+              placeholder="Search by name..."
+              value={patientNameFilter}
+              onChange={e => setPatientNameFilter(e.target.value)}
+              className="w-full h-9 border border-slate-200 rounded-lg px-3 text-xs bg-slate-50/70 focus:bg-white focus:border-[#0073d1] focus:ring-2 focus:ring-[#0073d1]/15 outline-none transition-all"
+            />
           </div>
+
+          <div className="lg:col-span-2 flex items-center gap-2">
+            <label className="text-xs font-medium text-slate-600 whitespace-nowrap">Department</label>
+            <div className="relative w-full">
+              <select
+                value={departmentFilter}
+                onChange={e => setDepartmentFilter(e.target.value)}
+                className="w-full h-9 appearance-none border border-slate-200 rounded-lg pl-3 pr-7 text-xs bg-white focus:border-[#0073d1] focus:ring-2 focus:ring-[#0073d1]/15 outline-none"
+              >
+                <option value="">-- Select --</option>
+                {departments.map(d => (
+                  <option key={d.id} value={d.id}>{d.name}</option>
+                ))}
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+          </div>
+
+          <div className="lg:col-span-2 flex items-center gap-2">
+            <label className="text-xs font-medium text-slate-600 whitespace-nowrap">Consultant</label>
+            <div className="relative w-full">
+              <select
+                value={consultantFilter}
+                onChange={e => setConsultantFilter(e.target.value)}
+                className="w-full h-9 appearance-none border border-slate-200 rounded-lg pl-3 pr-7 text-xs bg-white focus:border-[#0073d1] focus:ring-2 focus:ring-[#0073d1]/15 outline-none"
+              >
+                <option value="">-- Select --</option>
+                {doctorsList.map(doc => (
+                  <option key={doc.id} value={doc.id}>{doc.firstName} {doc.lastName}</option>
+                ))}
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+          </div>
+
+          <div className="lg:col-span-2 flex items-center gap-2 justify-start lg:justify-end">
+            <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={filterByDept}
+                onChange={e => setFilterByDept(e.target.checked)}
+                className="rounded border-slate-300 text-[#0073d1] focus:ring-[#0073d1]"
+              />
+              <span>Filter by Department</span>
+            </label>
+          </div>
+        </div>
+
+        {/* Row 2 */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center">
+          <div className="lg:col-span-3 flex items-center gap-2">
+            <label className="text-xs font-medium text-slate-600 whitespace-nowrap">Visit Date From</label>
+            <input
+              type="date"
+              value={visitDateFrom}
+              onChange={e => setVisitDateFrom(e.target.value)}
+              className="w-full h-9 border border-slate-200 rounded-lg px-3 text-xs bg-slate-50/70 focus:bg-white focus:border-[#0073d1] focus:ring-2 focus:ring-[#0073d1]/15 outline-none"
+            />
+          </div>
+
+          <div className="lg:col-span-3 flex items-center gap-2">
+            <label className="text-xs font-medium text-slate-600 whitespace-nowrap">Visit Date To</label>
+            <input
+              type="date"
+              value={visitDateTo}
+              onChange={e => setVisitDateTo(e.target.value)}
+              className="w-full h-9 border border-slate-200 rounded-lg px-3 text-xs bg-slate-50/70 focus:bg-white focus:border-[#0073d1] focus:ring-2 focus:ring-[#0073d1]/15 outline-none"
+            />
+          </div>
+
+          <div className="lg:col-span-2 flex items-center gap-2">
+            <label className="text-xs font-medium text-slate-600 whitespace-nowrap">Visit Type</label>
+            <div className="relative w-full">
+              <select
+                value={visitTypeFilter}
+                onChange={e => setVisitTypeFilter(e.target.value)}
+                className="w-full h-9 appearance-none border border-slate-200 rounded-lg pl-3 pr-7 text-xs bg-slate-50/70 focus:bg-white focus:border-[#0073d1] outline-none"
+              >
+                <option value="">-- Select --</option>
+                <option value="New Visit">New Visit</option>
+                <option value="Follow-up">Follow-up</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+          </div>
+
+          <div className="lg:col-span-2 flex items-center gap-2">
+            <label className="text-xs font-medium text-slate-600 whitespace-nowrap">Encounter Status</label>
+            <div className="relative w-full">
+              <select
+                value={statusFilter}
+                onChange={e => setStatusFilter(e.target.value)}
+                className="w-full h-9 appearance-none border border-slate-200 rounded-lg pl-3 pr-7 text-xs bg-white focus:border-[#0073d1] outline-none"
+              >
+                <option value="All Status">All Status</option>
+                <option value="Checked-In">Checked-In</option>
+                <option value="In-Consultation">In-Consultation</option>
+                <option value="Completed">Completed</option>
+                <option value="Scheduled">Scheduled</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+          </div>
+
+          <div className="lg:col-span-2 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={handleClearFilters}
+              className="px-3.5 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              onClick={() => setExpandedAptId(null)}
+              className="px-4 h-8 rounded-lg bg-[#0073d1] hover:bg-[#005bb5] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+            >
+              Search
+            </button>
+          </div>
+        </div>
       </div>
 
-      {/* Filter Card */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 mb-6 shrink-0">
-          <div className="flex items-end gap-6">
-              <div className="flex-1 grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div>
-                      <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 ml-1">Search Criteria</label>
-                      <select className="w-full h-10 border border-slate-200 rounded-xl px-4 text-sm bg-slate-50/50 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none transition-all cursor-pointer">
-                          <option>Visit Date</option>
-                      </select>
-                  </div>
-                  <div>
-                      <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 ml-1">Condition</label>
-                      <select className="w-full h-10 border border-slate-200 rounded-xl px-4 text-sm bg-slate-50/50 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none transition-all cursor-pointer">
-                          <option>Equal to</option>
-                      </select>
-                  </div>
-                  <div>
-                      <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 ml-1">Value</label>
-                      <DatePicker value={visitDate} onChange={setVisitDate} />
-                  </div>
-              </div>
-              
-              <div className="flex gap-3">
-                  <button className="h-10 bg-indigo-600 hover:bg-indigo-700 text-white px-6 rounded-xl text-sm font-bold shadow-lg shadow-indigo-200 transition-all active:scale-95 flex items-center gap-2">
-                      <Activity className="w-4 h-4" /> Search
-                  </button>
-                  <button className="h-10 bg-slate-100 hover:bg-slate-200 text-slate-600 px-6 rounded-xl text-sm font-bold transition-all active:scale-95">
-                      Clear
-                  </button>
-              </div>
+      {/* Main White Card Container */}
+      <div className="flex-1 overflow-hidden bg-white rounded-2xl shadow-xs border border-slate-200 flex flex-col">
+        {/* 3-Tab Underline Bar */}
+        <div className="flex border-b border-slate-200 shrink-0 overflow-x-auto">
+          {[
+            { id: 'Checked-In' as const, label: 'Checked In Patients', count: checkedInApts.length, dot: 'bg-[#0073d1]', badge: 'bg-blue-50 text-[#0073d1]' },
+            { id: 'Checked-Out' as const, label: 'Checked Out Patient', count: checkedOutApts.length, dot: 'bg-amber-500', badge: 'bg-amber-50 text-amber-700' },
+            { id: 'Not Checked-In' as const, label: 'Not Checked In Patients', count: notCheckedInApts.length, dot: 'bg-emerald-500', badge: 'bg-emerald-50 text-emerald-700' },
+          ].map(tab => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => { setSubTab(tab.id); setExpandedAptId(null); }}
+              className={`flex-1 min-w-[180px] py-3 px-4 flex items-center justify-center gap-2 text-xs font-semibold transition-colors relative cursor-pointer ${
+                subTab === tab.id
+                  ? 'text-slate-900 after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2.5px] after:bg-[#0073d1]'
+                  : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50/70'
+              }`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${tab.dot}`} />
+              <span>{tab.label}</span>
+              <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${tab.badge}`}>
+                {tab.count}
+              </span>
+            </button>
+          ))}
+        </div>
 
-              <div className="h-10 w-px bg-slate-200 mx-2"></div>
-              
-              <div className="flex items-end gap-3">
-                  <div>
-                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 ml-1">Save Search</label>
-                        <input placeholder="Search Name..." className="h-10 border border-slate-200 rounded-xl px-4 text-sm w-40 bg-slate-50/50 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none" />
-                  </div>
-                  <button className="h-10 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-4 rounded-xl text-sm font-bold transition-all">Save</button>
-              </div>
-          </div>
-      </div>
+        {/* Patient Table + Expandable Drawer */}
+        <div className="overflow-auto flex-1 custom-scrollbar">
+          <table className="w-full text-left border-collapse">
+            <thead className="bg-slate-50/90 sticky top-0 z-10 border-b border-slate-200">
+              <tr className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                <th className="px-4 py-3">PATIENT</th>
+                <th className="px-3 py-3">MRN</th>
+                <th className="px-3 py-3">APPT. TIME</th>
+                <th className="px-3 py-3">AGE</th>
+                <th className="px-3 py-3">GENDER</th>
+                <th className="px-3 py-3">CONSULTANT</th>
+                <th className="px-3 py-3">DEPARTMENT</th>
+                <th className="px-3 py-3 text-center">QUEUE</th>
+                <th className="px-3 py-3 text-center">STATUS</th>
+                <th className="px-4 py-3 text-right">VITAL</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-xs">
+              {filteredAppointments.length === 0 ? (
+                <tr>
+                  <td colSpan={10} className="py-16 text-center text-slate-400">
+                    <User className="w-10 h-10 mx-auto mb-2 opacity-20" />
+                    <p className="text-sm font-medium">No patients found for the selected criteria.</p>
+                  </td>
+                </tr>
+              ) : (
+                filteredAppointments.map((apt, idx) => {
+                  const patient = patients.find(p => p.id === apt.patientId);
+                  const doctor = employees.find(e => e.id === apt.doctorId);
+                  const dept = departments.find(d => d.id === apt.departmentId);
+                  const balance = getPatientBalance(apt.patientId);
+                  const latestVitals = getLatestVitals(apt.id);
+                  const diagnosisText = getDiagnoses(apt.id);
+                  const age = patient?.dob ? new Date().getFullYear() - new Date(patient.dob).getFullYear() : 0;
+                  const activeAllergies = allergies.filter(a => a.patientId === apt.patientId && a.status === 'Active');
+                  const initials = `${patient?.firstName?.[0] || ''}${patient?.lastName?.[0] || ''}`.toUpperCase() || 'PT';
+                  const fullName = patient ? `${patient.firstName} ${patient.lastName}` : 'Unknown Patient';
+                  const mrnShort = patient?.id ? patient.id.slice(-10).toUpperCase() : '—';
+                  const isExpanded = expandedAptId === apt.id;
+                  const queueNo = idx + 1;
 
-      {/* Stats Summary & Sub-Tabs */}
-      <div className="flex items-center justify-between mb-4 shrink-0">
-          <div className="flex gap-2">
-              {['Checked-In', 'Checked-Out', 'All'].map(st => (
-                  <button 
-                      key={st} 
-                      onClick={() => setSubTab(st as any)}
-                      className={`px-5 py-2 text-xs font-bold rounded-xl border transition-all ${
-                          subTab === st 
-                          ? 'bg-indigo-50 border-indigo-200 text-indigo-700 shadow-sm' 
-                          : 'bg-white border-slate-200 text-slate-500 hover:border-indigo-300 hover:text-indigo-600'
-                      }`}
-                  >
-                      {st === 'All' ? 'ALL PATIENTS' : st.toUpperCase()}
-                  </button>
-              ))}
-          </div>
+                  const statusLabel =
+                    apt.status === 'Checked-In' ? 'Checked - in' :
+                    apt.status === 'In-Consultation' ? 'In Consultation' :
+                    apt.status === 'Completed' ? 'Checked Out' : apt.status;
 
-          <div className="flex gap-4 items-center">
-              <div className="flex items-center gap-2 bg-emerald-50 text-emerald-700 px-3 py-1.5 rounded-lg border border-emerald-100 text-xs font-bold">
-                  <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
-                  Checked-In: {filteredAppointments.filter(a => a.status === 'Checked-In').length}
-              </div>
-              <div className="flex items-center gap-2 bg-blue-50 text-blue-700 px-3 py-1.5 rounded-lg border border-blue-100 text-xs font-bold">
-                  <div className="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></div>
-                  In-Consultation: {filteredAppointments.filter(a => a.status === 'In-Consultation').length}
-              </div>
-              <div className="text-xs text-slate-400 font-medium">
-                  Date: <span className="text-slate-600 font-bold">{new Date(visitDate).toLocaleDateString(undefined, { dateStyle: 'medium' })}</span>
-              </div>
-          </div>
-      </div>
-
-      {/* Patient List (The Table) */}
-      <div className="flex-1 overflow-hidden bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col">
-          <div className="overflow-auto flex-1 custom-scrollbar">
-              <table className="w-full text-left border-collapse">
-                  <thead className="bg-slate-50/80 backdrop-blur-md sticky top-0 z-10 border-b border-slate-200">
-                      <tr>
-                          <th className="px-2 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider w-14 text-center">Photo</th>
-                          <th className="px-2 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Patient Details</th>
-                          <th className="px-2 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider w-10 text-center whitespace-nowrap">EMR</th>
-                          <th className="px-2 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider w-36">Remarks</th>
-                          <th className="px-2 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider w-20 text-center">Status</th>
-                          <th className="px-2 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider w-24 text-right">Balance</th>
-                          <th className="px-2 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider min-w-[120px]">Diagnosis</th>
-                          <th className="px-2 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider w-16 text-center whitespace-nowrap">Vitals</th>
-                          <th className="px-2 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider w-10 text-center">LAB</th>
-                          <th className="px-2 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider w-10 text-center">RAD</th>
-                          <th className="px-2 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider w-10 text-center">PROC</th>
-                          <th className="px-2 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider w-20 text-center">Action</th>
+                  return (
+                    <React.Fragment key={apt.id}>
+                      {/* Main Row */}
+                      <tr
+                        onClick={() => setExpandedAptId(isExpanded ? null : apt.id)}
+                        className={`cursor-pointer transition-colors ${isExpanded ? 'bg-blue-50/40' : 'hover:bg-slate-50/80'}`}
+                      >
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            <div className="relative shrink-0">
+                              <div className="w-9 h-9 rounded-full bg-[#0073d1] text-white font-bold text-xs flex items-center justify-center overflow-hidden shadow-xs">
+                                {patient?.photoUrl ? (
+                                  <img src={patient.photoUrl} alt={fullName} className="w-full h-full object-cover" />
+                                ) : (
+                                  <span>{initials}</span>
+                                )}
+                              </div>
+                              {activeAllergies.length > 0 && (
+                                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-red-500 border-2 border-white rounded-full" title="Active Allergy" />
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="font-bold text-slate-800 text-xs truncate">{fullName}</div>
+                              <div className="text-[10px] text-slate-400 uppercase tracking-wide flex items-center gap-1.5">
+                                <span>{apt.visitType === 'Follow-up' ? 'FOLLOW-UP' : 'NEW PATIENT'}</span>
+                                {activeAllergies.length > 0 && (
+                                  <span className="text-red-600 font-bold">• ALLERGY</span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 font-mono text-[11px] text-slate-500">{mrnShort}</td>
+                        <td className="px-3 py-3 font-semibold text-slate-700 whitespace-nowrap">{formatApptTime(apt.time)}</td>
+                        <td className="px-3 py-3 text-slate-600 whitespace-nowrap">{age > 0 ? `${age} Years` : '—'}</td>
+                        <td className="px-3 py-3 text-slate-600 uppercase">{patient?.gender || '—'}</td>
+                        <td className="px-3 py-3 text-slate-700 font-medium">{doctor ? `${doctor.firstName} ${doctor.lastName}` : '—'}</td>
+                        <td className="px-3 py-3 text-slate-600 uppercase">{dept?.name || '—'}</td>
+                        <td className="px-3 py-3 text-center">
+                          <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-blue-50 text-[#0073d1] font-bold text-[11px]">
+                            {queueNo}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 text-center">
+                          <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold ${
+                            apt.status === 'In-Consultation' ? 'bg-blue-100 text-blue-700' :
+                            apt.status === 'Checked-In' ? 'bg-slate-100 text-slate-700' :
+                            apt.status === 'Completed' ? 'bg-amber-100 text-amber-700' :
+                            'bg-emerald-50 text-emerald-700'
+                          }`}>
+                            {statusLabel}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-2">
+                            {latestVitals ? (
+                              <span className="inline-flex items-center gap-1 text-emerald-600 font-semibold text-[11px]">
+                                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                                {new Date(latestVitals.recordedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-slate-400 text-[11px]">
+                                <span className="w-2 h-2 rounded-full bg-slate-300" />
+                                N/A
+                              </span>
+                            )}
+                            {isExpanded ? <ChevronUp className="w-3.5 h-3.5 text-slate-400" /> : <ChevronDown className="w-3.5 h-3.5 text-slate-400" />}
+                          </div>
+                        </td>
                       </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                      {filteredAppointments.length === 0 ? (
-                          <tr>
-                              <td colSpan={12} className="p-20 text-center">
-                                  <div className="flex flex-col items-center justify-center text-slate-400">
-                                      <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mb-4">
-                                          <User className="w-8 h-8 opacity-20" />
+
+                      {/* Expanded 4-Card Detail Drawer */}
+                      {isExpanded && (
+                        <tr className="bg-slate-50/70">
+                          <td colSpan={10} className="p-4 border-t border-b border-slate-200">
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                              {/* Card 1: PATIENT INFO */}
+                              <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs flex flex-col justify-between">
+                                <div>
+                                  <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-3">PATIENT INFO</div>
+                                  <div className="flex items-center gap-3 mb-3">
+                                    <div className="w-11 h-11 rounded-full bg-[#0073d1] text-white font-bold text-sm flex items-center justify-center overflow-hidden shrink-0">
+                                      {patient?.photoUrl ? (
+                                        <img src={patient.photoUrl} alt={fullName} className="w-full h-full object-cover" />
+                                      ) : (
+                                        <span>{initials}</span>
+                                      )}
+                                    </div>
+                                    <div className="min-w-0">
+                                      <div className="font-bold text-slate-800 text-sm truncate">{fullName}</div>
+                                      <div className="text-[11px] text-slate-500">
+                                        {age > 0 ? `${age} Years` : '—'} • {patient?.gender?.toUpperCase() || '—'}
                                       </div>
-                                      <p className="text-sm font-medium italic">No matches found for the current filters.</p>
+                                    </div>
                                   </div>
-                              </td>
-                          </tr>
-                      ) : (
-                          filteredAppointments.map((apt) => {
-                              const patient = patients.find(p => p.id === apt.patientId);
-                              const balance = getPatientBalance(apt.patientId);
-                              const latestVitals = getLatestVitals(apt.id);
-                              const diagnosisText = getDiagnoses(apt.id);
-                              const age = patient ? new Date().getFullYear() - new Date(patient.dob).getFullYear() : 0;
-                              const activeAllergies = allergies.filter(a => a.patientId === apt.patientId && a.status === 'Active');
-                              
-                              return (
-                                  <tr key={apt.id} className="group hover:bg-slate-50/50 transition-all duration-200 border-b border-slate-50 last:border-0">
-                                      <td className="px-2 py-4 align-top">
-                                          <div className="relative group/photo">
-                                              <div className="w-10 h-10 bg-indigo-50 rounded-xl mx-auto flex items-center justify-center text-indigo-400 border border-indigo-100 shadow-sm overflow-hidden transition-transform group-hover/photo:scale-110">
-                                                  {patient?.gender === 'Female' ? <User className="w-5 h-5 opacity-60" /> : <User className="w-5 h-5 opacity-60" />}
-                                              </div>
-                                              {activeAllergies.length > 0 && (
-                                                  <div className="absolute -top-0.5 -right-0.5 w-3 h-3 bg-red-500 border-2 border-white rounded-full animate-ping"></div>
-                                              )}
-                                              {activeAllergies.length > 0 && (
-                                                  <div className="absolute -top-0.5 -right-0.5 w-3 h-3 bg-red-500 border-2 border-white rounded-full"></div>
-                                              )}
-                                          </div>
-                                      </td>
-                                      <td className="px-2 py-4 align-top">
-                                          <div className="font-bold text-slate-800 text-[13px] leading-tight group-hover:text-indigo-600 transition-colors truncate max-w-[120px]" title={`${patient?.firstName} ${patient?.lastName}`}>
-                                              {patient?.firstName} {patient?.lastName}
-                                          </div>
-                                          <div className="flex items-center gap-1.5 mt-1">
-                                              <span className="text-[10px] font-mono font-bold text-slate-400 bg-slate-100 px-1 py-0.5 rounded uppercase">#{patient?.id.slice(-6)}</span>
-                                              <span className="text-[10px] font-bold text-slate-500 uppercase">{patient?.gender.charAt(0)} • {age}Y</span>
-                                          </div>
-                                          <div className="flex items-center gap-1 mt-1.5">
-                                              <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold uppercase ${apt.paymentMode === 'CASH' ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'}`}>
-                                                  {apt.paymentMode || 'CASH'}
-                                              </span>
-                                              <span className="text-[9px] text-slate-400 font-medium truncate max-w-[50px]">{apt.visitType || 'Gen'}</span>
-                                          </div>
-                                          
-                                          {activeAllergies.length > 0 && (
-                                              <div className="mt-1.5 flex items-center gap-1 bg-red-50 text-red-600 text-[8px] px-1.5 py-0.5 rounded-lg border border-red-100 font-bold">
-                                                  <Bell className="w-2.5 h-2.5 fill-red-500" />
-                                                  <span>ALLERGY</span>
-                                              </div>
-                                          )}
-                                      </td>
-                                      <td className="px-2 py-4 text-center align-middle">
-                                          <button 
-                                              onClick={() => handleOpenEMR(apt.patientId)}
-                                              className="w-8 h-8 border border-slate-200 rounded-lg flex items-center justify-center text-slate-400 hover:text-indigo-600 hover:border-indigo-200 hover:bg-indigo-50 transition-all shadow-sm"
-                                              title="Open EMR"
-                                          >
-                                              <FileText className="w-4 h-4" />
-                                          </button>
-                                      </td>
-                                      <td className="px-2 py-4 align-top text-[11px] text-slate-500 font-medium italic leading-tight line-clamp-2">
-                                          {apt.notes || '---'}
-                                      </td>
-                                      <td className="px-2 py-4 text-center align-middle">
-                                          <span className={`inline-flex items-center px-1.5 py-0.5 rounded-lg text-[9px] font-bold uppercase tracking-wider ${
-                                              apt.status === 'In-Consultation' ? 'bg-blue-100 text-blue-700 border border-blue-200' :
-                                              apt.status === 'Checked-In' ? 'bg-emerald-100 text-emerald-700 border border-emerald-200' :
-                                              apt.status === 'Completed' ? 'bg-slate-100 text-slate-600' : 'bg-slate-50 text-slate-400'
-                                          }`}>
-                                              {apt.status === 'In-Consultation' ? 'ACTIVE' : apt.status}
-                                          </span>
-                                      </td>
-                                      <td className="px-2 py-4 text-right align-middle font-mono font-bold text-[12px]">
-                                          {balance > 0 ? (
-                                              <button
-                                                  onClick={() => handleOpenPendingInvoices(apt.patientId, `${patient?.firstName} ${patient?.lastName}`)}
-                                                  className="inline-flex items-center gap-1 text-red-600 bg-red-50 px-2 py-1 rounded-lg hover:bg-red-100 hover:shadow-sm transition-all border border-red-100 group/bal cursor-pointer"
-                                                  title="Click to view pending invoices"
-                                              >
-                                                  <Receipt className="w-3 h-3 opacity-60 group-hover/bal:opacity-100" />
-                                                  {balance.toFixed(2)}
-                                              </button>
-                                          ) : (
-                                              <span className="text-emerald-500 bg-emerald-50 px-1.5 py-0.5 rounded-lg">0.00</span>
-                                          )}
-                                      </td>
-                                      <td className="px-2 py-4 align-top text-[11px] max-w-[150px]">
-                                          {diagnosisText ? (
-                                              <div className="flex flex-wrap gap-1">
-                                                  {diagnosisText.split(',').slice(0, 2).map((d, i) => (
-                                                      <span key={i} className="bg-slate-50 text-slate-600 px-1.5 py-0.5 rounded border border-slate-100 leading-tight block truncate max-w-full">{d.trim()}</span>
-                                                  ))}
-                                                  {diagnosisText.split(',').length > 2 && <span className="text-[9px] text-slate-400 text-center w-full">+ {diagnosisText.split(',').length - 2} more</span>}
-                                              </div>
-                                          ) : <span className="text-slate-300 italic">None</span>}
-                                      </td>
-                                      <td className="px-2 py-4 text-center align-middle">
-                                          <div className="flex flex-col items-center">
-                                              {latestVitals ? (
-                                                  <div className="group/vitals relative">
-                                                      <div className="flex items-center justify-center p-1.5 bg-emerald-50 text-emerald-700 rounded-lg border border-emerald-100 cursor-pointer shadow-sm hover:scale-110 transition-transform">
-                                                          <Activity className="w-3.5 h-3.5" />
-                                                      </div>
-                                                      <span className="text-[8px] text-slate-400 font-bold uppercase mt-1 block">
-                                                          {new Date(latestVitals.recordedAt).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}
-                                                      </span>
-                                                      
-                                                      {/* Floating Tooltip Card */}
-                                                      <div className="absolute right-full mr-3 top-1/2 -translate-y-1/2 hidden group-hover/vitals:block w-48 bg-slate-900 text-white rounded-xl p-3 z-50 shadow-2xl backdrop-blur-md animate-in fade-in slide-in-from-right-2 duration-200">
-                                                          <div className="text-[10px] font-bold text-slate-400 uppercase mb-2 border-b border-white/10 pb-1">Latest Reading</div>
-                                                          <div className="space-y-1.5">
-                                                              <div className="flex justify-between text-xs font-bold">
-                                                                  <span className="text-slate-400">BP:</span>
-                                                                  <div className="flex gap-1">
-                                                                        <VitalIndicator value={latestVitals.bpSystolic} paramName="Intravascular systolic" light vitalSignParameters={vitalSignParameters} /> / 
-                                                                        <VitalIndicator value={latestVitals.bpDiastolic} paramName="Intravascular diastolic" light vitalSignParameters={vitalSignParameters} />
-                                                                  </div>
-                                                              </div>
-                                                              <div className="flex justify-between text-xs font-bold">
-                                                                  <span className="text-slate-400">Temp:</span>
-                                                                  <VitalIndicator value={latestVitals.temperature} paramName="Temperature" unit="°C" light vitalSignParameters={vitalSignParameters} />
-                                                              </div>
-                                                              <div className="flex justify-between text-xs font-bold">
-                                                                  <span className="text-slate-400">Pulse:</span>
-                                                                  <VitalIndicator value={latestVitals.pulse} paramName="Pulse" light vitalSignParameters={vitalSignParameters} />
-                                                              </div>
-                                                              <div className="flex justify-between text-xs font-bold">
-                                                                  <span className="text-slate-400">SpO2:</span>
-                                                                  <VitalIndicator value={latestVitals.spo2} paramName="Oxygen Saturation" unit="%" light vitalSignParameters={vitalSignParameters} />
-                                                              </div>
-                                                          </div>
-                                                          <div className="absolute top-1/2 -translate-y-1/2 -right-1 border-8 border-transparent border-l-slate-900"></div>
-                                                      </div>
-                                                  </div>
-                                              ) : (
-                                                  <button 
-                                                      onClick={() => handleCaptureVitals(apt)}
-                                                      className="p-1.5 bg-red-50 text-red-500 rounded-lg hover:bg-red-500 hover:text-white transition-all border border-red-100 group/capture animate-pulse shadow-sm"
-                                                      title="Capture Vitals"
-                                                  >
-                                                      <Activity className="w-4 h-4" />
-                                                  </button>
-                                              )}
-                                          </div>
-                                      </td>
-                                      <td className="px-2 py-4 text-center align-middle">
-                                          <button className="w-8 h-8 rounded-lg hover:bg-slate-50 text-slate-300 hover:text-indigo-400 transition-colors flex items-center justify-center">
-                                              <FlaskConical className="w-4 h-4 opacity-40 group-hover:opacity-100" />
-                                          </button>
-                                      </td>
-                                      <td className="px-2 py-4 text-center align-middle">
-                                          <button className="w-8 h-8 rounded-lg hover:bg-slate-50 text-slate-300 hover:text-purple-400 transition-colors flex items-center justify-center">
-                                              <Microscope className="w-4 h-4 opacity-40 group-hover:opacity-100" />
-                                          </button>
-                                      </td>
-                                      <td className="px-2 py-4 text-center align-middle">
-                                          <button className="w-8 h-8 rounded-lg hover:bg-slate-50 text-slate-300 hover:text-teal-400 transition-colors flex items-center justify-center">
-                                              <Stethoscope className="w-4 h-4 opacity-40 group-hover:opacity-100" />
-                                          </button>
-                                      </td>
-                                      <td className="px-2 py-4 text-center align-middle">
-                                          <button 
-                                              onClick={() => handleSelectPatient(apt)}
-                                              className="px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-[10px] font-bold hover:bg-indigo-700 shadow-md shadow-indigo-100 transition-all active:scale-95 disabled:opacity-50 disabled:grayscale"
-                                          >
-                                              SELECT
-                                          </button>
-                                      </td>
-                                  </tr>
-                              );
-                          })
+                                </div>
+                                <div className="space-y-1.5 text-[11px] border-t border-slate-100 pt-2.5">
+                                  <div className="flex justify-between"><span className="text-slate-400">MRN</span><span className="font-semibold text-slate-700 font-mono">{mrnShort}</span></div>
+                                  <div className="flex justify-between"><span className="text-slate-400">Mobile</span><span className="font-semibold text-slate-700">{patient?.phone || '—'}</span></div>
+                                  <div className="flex justify-between"><span className="text-slate-400">Type</span><span className="font-semibold text-slate-700">{apt.visitType === 'Follow-up' ? 'FOLLOW-UP' : 'NEW PATIENT'}</span></div>
+                                  <div className="flex justify-between"><span className="text-slate-400">Visit No</span><span className="font-semibold text-slate-700">OP-{String(queueNo).padStart(3, '0')}</span></div>
+                                  <div className="flex justify-between"><span className="text-slate-400">Visit Status</span><span className="font-semibold text-slate-700">{apt.status === 'Completed' ? 'closed' : 'open'}</span></div>
+                                </div>
+                              </div>
+
+                              {/* Card 2: CONSULTATION */}
+                              <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
+                                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-3">CONSULTATION</div>
+                                <div className="space-y-2 text-[11px]">
+                                  <div className="flex justify-between gap-2"><span className="text-slate-400">Consultant</span><span className="font-semibold text-slate-800 text-right truncate">{doctor ? `${doctor.firstName} ${doctor.lastName}` : '—'}</span></div>
+                                  <div className="flex justify-between gap-2"><span className="text-slate-400">Department</span><span className="font-semibold text-slate-700 uppercase text-right">{dept?.name || '—'}</span></div>
+                                  <div className="flex justify-between gap-2"><span className="text-slate-400">Unit</span><span className="font-semibold text-slate-700 text-right">{apt.paymentMode || 'CASH'}</span></div>
+                                  <div className="flex justify-between gap-2"><span className="text-slate-400">Appt. Time</span><span className="font-bold text-[#0073d1] text-right">{formatApptTime(apt.time)}</span></div>
+                                  <div className="flex justify-between gap-2"><span className="text-slate-400">Queue No</span><span className="font-bold text-slate-800 text-right">{queueNo}</span></div>
+                                  <div className="flex justify-between gap-2"><span className="text-slate-400">Cons. Type</span><span className="font-semibold text-slate-700 text-right">{apt.visitType || 'New Visit'}</span></div>
+                                </div>
+                              </div>
+
+                              {/* Card 3: STATUS & RESULTS */}
+                              <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
+                                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-3">STATUS &amp; RESULTS</div>
+                                <div className="space-y-2.5 text-[11px]">
+                                  <div className="flex justify-between items-center">
+                                    <span className="text-slate-400">Encounter</span>
+                                    <span className="px-2 py-0.5 rounded border border-slate-300 text-slate-700 font-semibold">{statusLabel}</span>
+                                  </div>
+                                  <div className="flex justify-between items-center">
+                                    <span className="text-slate-400">Policy ID</span>
+                                    <span className="font-semibold text-slate-700">{patient?.policyNo || '—'}</span>
+                                  </div>
+                                  <div className="flex justify-between items-center">
+                                    <span className="text-slate-400">Vital Sign</span>
+                                    {latestVitals ? (
+                                      <span className="text-emerald-600 font-semibold flex items-center gap-1">
+                                        <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                                        BP {latestVitals.bpSystolic}/{latestVitals.bpDiastolic}
+                                      </span>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => { e.stopPropagation(); handleCaptureVitals(apt); }}
+                                        className="text-slate-500 hover:text-[#0073d1] font-semibold flex items-center gap-1 cursor-pointer underline"
+                                      >
+                                        <span className="w-2 h-2 rounded-full bg-slate-300" />
+                                        Capture Vitals
+                                      </button>
+                                    )}
+                                  </div>
+                                  <div className="flex justify-between items-center">
+                                    <span className="text-slate-400">Pending Dues</span>
+                                    {balance > 0 ? (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => { e.stopPropagation(); handleOpenPendingInvoices(apt.patientId, fullName); }}
+                                        className="text-rose-600 hover:underline font-bold cursor-pointer"
+                                      >
+                                        {formatCurrency(balance)}
+                                      </button>
+                                    ) : (
+                                      <span className="text-emerald-600 font-semibold">Clear</span>
+                                    )}
+                                  </div>
+                                  {diagnosisText && (
+                                    <div className="pt-1 border-t border-slate-100">
+                                      <span className="text-slate-400 block mb-0.5">Diagnosis</span>
+                                      <span className="text-slate-700 font-medium line-clamp-2">{diagnosisText}</span>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* Card 4: QUICK ACTIONS */}
+                              <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs flex flex-col justify-between">
+                                <div>
+                                  <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-3">QUICK ACTIONS</div>
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={(e) => { e.stopPropagation(); handleSelectPatient(apt); }}
+                                      className="h-9 rounded-lg bg-[#0073d1] hover:bg-[#005bb5] text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                                    >
+                                      <ClipboardList className="w-3.5 h-3.5" /> Order
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => { e.stopPropagation(); handleSelectPatient(apt); }}
+                                      className="h-9 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-xs flex items-center justify-center transition-colors cursor-pointer"
+                                    >
+                                      Clinical Details
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => { e.stopPropagation(); handleSelectPatient(apt); }}
+                                      className="h-9 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                                    >
+                                      <FileText className="w-3.5 h-3.5 text-rose-500" /> Forms
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => { e.stopPropagation(); handleOpenEMR(apt.patientId); }}
+                                      className="h-9 rounded-lg bg-[#0073d1] hover:bg-[#005bb5] text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                                    >
+                                      <Stethoscope className="w-3.5 h-3.5" /> EMR
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => { e.stopPropagation(); handleSelectPatient(apt); }}
+                                      className="h-9 rounded-lg bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-700 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                                    >
+                                      <FlaskConical className="w-3.5 h-3.5" /> LAB
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => { e.stopPropagation(); handleSelectPatient(apt); }}
+                                      className="h-9 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-700 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                                    >
+                                      <Microscope className="w-3.5 h-3.5" /> RAD
+                                    </button>
+                                  </div>
+                                </div>
+                                <div className="text-[10px] text-slate-400 text-center mt-2.5">
+                                  Encounter: {apt.date} {formatApptTime(apt.time)}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
                       )}
-                  </tbody>
-              </table>
-          </div>
-          
-          {/* Legend Footer */}
-          <div className="bg-slate-50/50 px-8 py-3 border-t border-slate-100 flex gap-6 text-[11px] shrink-0">
-              <div className="flex items-center gap-2 font-bold text-slate-600">
-                  <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-sm"></div>
-                  <span>VITALS CAPTURED</span>
-              </div>
-              <div className="flex items-center gap-2 font-bold text-slate-600">
-                  <div className="w-2.5 h-2.5 rounded-full bg-red-500 shadow-sm animate-pulse"></div>
-                  <span>VITALS PENDING</span>
-              </div>
-              <div className="ml-auto text-slate-400 font-medium">
-                  Showing {filteredAppointments.length} patients for {visitDate}
-              </div>
-          </div>
+                    </React.Fragment>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {/* Vitals Modal */}

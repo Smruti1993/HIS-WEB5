@@ -7,11 +7,13 @@
  */
 import { ChatUser } from '../resolveChatUser';
 import { PendingAction } from '../pendingActionStore';
-import { executeTool, writeChatAuditLog, AuditPath } from '../toolExecutor';
+import { executeTool, writeChatAuditLog, AuditPath, PATIENT_REGISTRATION_ROLES } from '../toolExecutor';
 import { normalizeRole } from '../roleUtils';
 import { parseText, IntentType, ParsedEntities, ParsedResult } from './ruleEngine';
 import { predictWithOnnx } from './onnxNlu';
-import { parseDateIST, parseTime24, formatDisplayDate, formatDisplayTime } from './dateTimeParser';
+import { parseDateIST, parseDobIST, parseTime24, formatDisplayDate, formatDisplayTime } from './dateTimeParser';
+import { searchPatientByDobAndName } from '../tools/searchPatient';
+import { startPatientRegistration, handleRegistrationStep } from './registrationFlow';
 import {
   getDialogueStateStatus,
   upsertDialogueState,
@@ -97,6 +99,13 @@ const VALID_ACTION_TYPES = new Set([
   'CHANGE_DATE',
   'CHANGE_PATIENT',
   'CHANGE_SLOT',
+  'START_REGISTRATION',
+  'SELECT_GENDER',
+  'CONFIRM_AGE_DOB',
+  'USE_EXISTING_PATIENT',
+  'REGISTER_ANYWAY',
+  'CONFIRM_DUPLICATE_OVERRIDE',
+  'CHANGE_REG_FIELD',
   'CANCEL',
   'HELP',
 ]);
@@ -287,11 +296,52 @@ export async function handleChatRequest(
   const { state, expired } = getDialogueStateStatus(chatUser.id);
   const canonicalRole = normalizeRole(chatUser.role);
 
+  // ── 0. Active Patient Registration Flow (code-only, no model) ──────────
+  if (state?.flow === 'registration') {
+    if (input.action && typeof input.action === 'object') {
+      return handleRegistrationStep({ chatUser, state, action: input.action });
+    }
+    const rawRegText = (input.text || '').trim();
+    const regLower = rawRegText.toLowerCase().replace(/\s+/g, ' ');
+    const regWords = regLower.replace(/[?.!,]+$/g, '').split(/\s+/).filter(Boolean);
+    const isRegCancel =
+      regWords.length > 0 &&
+      regWords.length <= 4 &&
+      /\b(cancel|stop|nevermind|never mind|quit|exit|reset|abort|start over)\b/.test(regLower) &&
+      regWords.every((w) =>
+        new Set([
+          'cancel', 'stop', 'nevermind', 'never', 'mind', 'quit', 'exit', 'reset', 'abort',
+          'start', 'over', 'this', 'flow', 'registration', 'now', 'please', 'pls', 'kindly', 'just', 'it', 'the', 'current',
+        ]).has(w)
+      );
+    const isRegHelp =
+      regWords.length > 0 &&
+      regWords.length <= 4 &&
+      /\b(help|menu|commands?|options)\b/.test(regLower) &&
+      regWords.every((w) => new Set(['help', 'me', 'menu', 'commands', 'command', 'options', 'please', 'pls', 'kindly', 'now']).has(w));
+    if (isRegCancel) {
+      clearBookingState(chatUser.id);
+      return { reply: 'Cancelled. How else can I help you today?', buttons: getMainButtons(canonicalRole) };
+    }
+    if (isRegHelp) {
+      return handleRegistrationStep({ chatUser, state, action: { type: 'HELP' } });
+    }
+    return handleRegistrationStep({ chatUser, state, rawText: rawRegText });
+  }
+
   let cmd: InternalCommand;
 
   // ── 1. Normalize either button action or typed text into InternalCommand ────
   if (input.action && typeof input.action === 'object') {
     const actionType = String(input.action.type || '').toUpperCase();
+    if (actionType === 'START_REGISTRATION') {
+      return startPatientRegistration(
+        chatUser,
+        'button',
+        typeof input.action.name === 'string' ? input.action.name : undefined,
+        '[button:START_REGISTRATION]'
+      );
+    }
     const needsActiveSession = ['SELECT_PATIENT', 'SELECT_DOCTOR', 'SELECT_SLOT'].includes(actionType);
 
     if (expired && needsActiveSession) {
@@ -350,8 +400,8 @@ export async function handleChatRequest(
       normalizedWords.every((w) => CANCEL_WORDS.has(w));
     const isCancelExistingAppointment =
       !isCancelOverride &&
-      /\b(cancel|delete|remove|reschedule)\b/.test(lower) &&
-      /\b(appointments?|appts?)\b/.test(lower);
+      /\b(cancel|reschedule|postpone|delete|edit)\b/.test(lower) &&
+      /\b(appointments?|appts?|booking)\b/.test(lower);
     const isHelpOverride =
       normalizedWords.length > 0 &&
       normalizedWords.length <= 4 &&
@@ -403,15 +453,94 @@ export async function handleChatRequest(
         intent: 'UNKNOWN',
       });
       return {
-        reply: 'Cancelling existing appointments is not supported in chat yet. Please manage existing appointments from the Appointments page.',
-        buttons: [{ label: 'Help', action: { type: 'HELP' } }],
+        reply: 'Cancelling, rescheduling, or editing existing appointments is not supported in chat yet. Please manage existing appointments from the Appointments page.',
+        buttons: getMainButtons(canonicalRole),
       };
     } else if (isHelpOverride) {
       parsed = { intent: 'HELP', entities: {}, confidence: 1.0 };
     } else if (isInjectionOrDrugAdvice) {
       parsed = { intent: 'UNKNOWN', entities: {}, confidence: 1.0 };
+    } else if (ruleParsed.intent === 'REGISTER_PATIENT') {
+      parsed = ruleParsed;
+      resolvedPath = 'rule';
     } else {
-      const onnxPred = await predictWithOnnx(
+      // ── Stage 2: Search by Identifier (code-only, no model) ───────────────
+      const dobSearchParsed = /\bdob\b/i.test(rawText) ? parseDobIST(rawText) : {};
+      if (dobSearchParsed.dob) {
+        const cleanedName = rawText
+          .replace(/\bdob\b/gi, ' ')
+          .replace(/\b\d{1,2}[\/\-]\d{1,2}[\/\-](?:19|20)\d{2}\b/g, ' ')
+          .replace(/\b(?:19|20)\d{2}-\d{2}-\d{2}\b/g, ' ')
+          .replace(/\b\d{1,2}(?:st|nd|rd|th)?\s+[a-z]+\s+(?:19|20)\d{2}\b/gi, ' ')
+          .replace(/\b(?:search|find|locate|get|patient|pt|with|of|for)\b/gi, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+
+        await writeChatAuditLog({
+          userId: chatUser.id,
+          role: canonicalRole,
+          userMessage: rawText,
+          toolName: 'search_patient',
+          toolArgs: { by: 'dob', _path: 'rule', _intent: 'SEARCH_PATIENT' },
+          status: 'ok',
+          path: 'rule',
+          intent: 'SEARCH_PATIENT',
+          namesToMask: cleanedName ? [cleanedName] : [],
+        });
+
+        const dobMatches = await searchPatientByDobAndName(dobSearchParsed.dob, cleanedName);
+        if (dobMatches.length === 0) {
+          const btns = [...getMainButtons(canonicalRole)];
+          if (PATIENT_REGISTRATION_ROLES.has(canonicalRole)) {
+            btns.unshift({ label: 'Register patient', action: { type: 'START_REGISTRATION', name: cleanedName || undefined }, variant: 'primary' });
+          }
+          return {
+            reply: `No patients found with DOB **${formatDisplayDate(dobSearchParsed.dob)}**${cleanedName ? ` matching **${cleanedName}**` : ''}.`,
+            buttons: btns,
+          };
+        }
+        if (dobMatches.length === 1) {
+          const single = dobMatches[0];
+          upsertDialogueState(chatUser.id, { expecting: null, lastPatientId: single.id, lastPatientName: single.name, candidateList: undefined });
+          const summaryRes = await executeTool({
+            toolName: 'get_patient_summary',
+            args: { patient_id: single.id },
+            user: chatUser,
+            userMessage: rawText,
+            path: 'rule',
+            intent: 'PATIENT_SUMMARY',
+            namesToMask: [single.name],
+          });
+          if (summaryRes.data && typeof summaryRes.data === 'object') {
+            return formatPatientCard(summaryRes.data as Record<string, unknown>, canonicalRole);
+          }
+        }
+        const candidates = dobMatches.map((p) => ({
+          id: p.id,
+          label: `${p.name} (${p.dob ? formatDisplayDate(p.dob) : `Age ${p.age}`})`,
+          type: 'patient' as const,
+        }));
+        upsertDialogueState(chatUser.id, { expecting: 'patient', candidateList: candidates });
+        return {
+          reply: `Found ${candidates.length} patients matching DOB **${formatDisplayDate(dobSearchParsed.dob)}**. Select one below:\n${candidates.map((c, i) => `${i + 1}. **${c.label}**`).join('\n')}`,
+          buttons: candidates.map((c) => ({ label: c.label, action: { type: 'SELECT_PATIENT', patientId: c.id } })),
+        };
+      }
+
+      const idOrMobileMatch =
+        rawText.match(/\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/i) ||
+        rawText.match(/\b(\d{11,16})\b/) ||
+        rawText.match(/(?:^|\D)(?:\+?91[\s-]?)?0?([6-9]\d{9})(?:\D|$)/);
+
+      if (idOrMobileMatch && !state?.expecting) {
+        parsed = {
+          intent: 'SEARCH_PATIENT',
+          entities: { patient: idOrMobileMatch[1] },
+          confidence: 1.0,
+        };
+        resolvedPath = 'rule';
+      } else {
+        const onnxPred = await predictWithOnnx(
         rawText,
         state?.expecting || 'none',
         state?.lastPatientName || 'none'
@@ -468,6 +597,8 @@ export async function handleChatRequest(
           if (ruleParsed.intent !== 'UNKNOWN' && ruleParsed.intent !== modelIntent) {
             slotValid = false;
           }
+        } else if (modelIntent === 'UNKNOWN' && ruleParsed.intent === 'SEARCH_PATIENT') {
+          slotValid = false;
         }
 
         if (!slotValid) {
@@ -542,6 +673,7 @@ export async function handleChatRequest(
             }
           }
         }
+      }
       }
     }
 
@@ -818,6 +950,10 @@ export async function handleChatRequest(
   }
 
   // ── 5. Patient Search & Patient Card ───────────────────────────────────────
+  if (cmd.intent === 'REGISTER_PATIENT') {
+    return startPatientRegistration(chatUser, cmd.path, cmd.patientQuery, cmd.rawText);
+  }
+
   if (cmd.intent === 'SEARCH_PATIENT') {
     if (!cmd.patientQuery || cmd.patientQuery.length < 2) {
       upsertDialogueState(chatUser.id, { expecting: 'patient' });
@@ -844,9 +980,17 @@ export async function handleChatRequest(
     const resolved = await resolvePatients(cmd.patientQuery);
     if (resolved.status === 'none') {
       upsertDialogueState(chatUser.id, { expecting: null, candidateList: undefined });
+      const btns = [...getMainButtons(canonicalRole)];
+      if (PATIENT_REGISTRATION_ROLES.has(canonicalRole)) {
+        btns.unshift({
+          label: 'Register patient',
+          action: { type: 'START_REGISTRATION', name: cmd.patientQuery },
+          variant: 'primary',
+        });
+      }
       return {
         reply: `No patients found matching **${cmd.patientQuery}**. Please check the spelling or try another name.`,
-        buttons: getMainButtons(canonicalRole),
+        buttons: btns,
       };
     }
 
@@ -1002,9 +1146,14 @@ export async function handleChatRequest(
       const patResolved = await resolvePatients(cmd.patientQuery);
       if (patResolved.status === 'none') {
         upsertDialogueState(chatUser.id, { expecting: 'patient', booking: draft });
+        const btns: ChatButton[] = [];
+        if (PATIENT_REGISTRATION_ROLES.has(canonicalRole)) {
+          btns.push({ label: 'Register patient', action: { type: 'START_REGISTRATION', name: cmd.patientQuery }, variant: 'primary' });
+        }
+        btns.push({ label: 'Cancel', action: { type: 'CANCEL' }, variant: 'danger' });
         return {
-          reply: `No patient found matching **${cmd.patientQuery}**. Please type a valid patient name or Cancel.`,
-          buttons: [{ label: 'Cancel', action: { type: 'CANCEL' }, variant: 'danger' }],
+          reply: `No patient found matching **${cmd.patientQuery}**. Please type a valid patient name, Register patient, or Cancel.`,
+          buttons: btns,
         };
       }
       if (patResolved.status === 'multiple') {

@@ -1,1366 +1,1438 @@
 {
   "generated_test": [
     {
-      "text": "change the time slot?",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9998
-    },
-    {
-      "text": "please free times for dr imran",
-      "expecting": "slot",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "CHANGE_DETAIL",
-      "confidence": 0.9845
-    },
-    {
-      "text": "get person samina lamba",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "SEARCH_PATIENT",
-      "predicted": "GET_VISITS",
-      "confidence": 0.5608
-    },
-    {
-      "text": "get person sophia vyas",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "SEARCH_PATIENT",
-      "predicted": "GET_VITALS",
-      "confidence": 0.6706
-    },
-    {
-      "text": "openings for doctor Mayank Upadhyay on tomorrow",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9998
-    },
-    {
-      "text": "Nevermind",
-      "expecting": "slot",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "PICK_OPTION",
-      "confidence": 0.9995
-    },
-    {
-      "text": "pls list supported commands",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "HELP",
-      "predicted": "UNKNOWN",
-      "confidence": 0.3365
-    },
-    {
-      "text": "WHAT TIMES IS DR OLIVIA PAREKH AVAILABLE 01 DEC 2026",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9993
-    },
-    {
-      "text": "Use A Different Date",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "UNKNOWN",
-      "confidence": 0.9929
-    },
-    {
-      "text": "what times is dr archana available next thursday",
-      "expecting": "slot",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "CHANGE_DETAIL",
-      "confidence": 0.9604
-    },
-    {
-      "text": "nevermind",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9997
-    },
-    {
-      "text": "IS IBUPROFEN SAEF FOR KIDS",
+      "text": "rescedule Sumit Jackson appointment",
       "expecting": "none",
       "last_patient": "none",
       "expected": "UNKNOWN",
-      "predicted": "DASHBOARD_STATS",
-      "confidence": 0.9398
-    },
-    {
-      "text": "switch to another specialist",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9993
-    },
-    {
-      "text": "is ibuprofen safe for kids",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "UNKNOWN",
-      "predicted": "SEARCH_PATIENT",
-      "confidence": 0.4034
-    },
-    {
-      "text": "abort booking",
-      "expecting": "slot",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "PICK_OPTION",
-      "confidence": 0.9482
-    },
-    {
-      "text": "switch to another doctor",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9996
-    },
-    {
-      "text": "is ibuprofen safe for kids",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "UNKNOWN",
-      "predicted": "SEARCH_PATIENT",
-      "confidence": 0.4034
-    },
-    {
-      "text": "please openings for doctor rajesh thompson on 26/11",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9998
-    },
-    {
-      "text": "list toda'ys appointment count",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "TODAY_APPOINTMENTS",
       "predicted": "BOOK_APPOINTMENT",
-      "confidence": 0.8349
+      "confidence": 0.9957
     },
     {
-      "text": "quit this flow",
-      "expecting": "slot",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "CHANGE_DETAIL",
-      "confidence": 0.6875
-    },
-    {
-      "text": "list past consultations for bharti vyas",
+      "text": "new registration for Pranav Harris",
       "expecting": "none",
       "last_patient": "none",
-      "expected": "GET_VISITS",
-      "predicted": "TODAY_APPOINTMENTS",
-      "confidence": 0.5815
-    },
-    {
-      "text": "switch to another doctor",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9998
-    },
-    {
-      "text": "overview of patient bharti",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "SEARCH_PATIENT",
-      "predicted": "DASHBOARD_STATS",
-      "confidence": 0.5044
-    },
-    {
-      "text": "what timse is dr qr available 14 oct",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9996
-    },
-    {
-      "text": "use a different dae",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9997
-    },
-    {
-      "text": "Use A Different Date",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9941
-    },
-    {
-      "text": "cancel my request",
-      "expecting": "slot",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "PICK_OPTION",
-      "confidence": 0.9897
-    },
-    {
-      "text": "Cancel My Request",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9996
-    },
-    {
-      "text": "Abort Booking",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9998
-    },
-    {
-      "text": "please overview of patient arif oberoi",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "SEARCH_PATIENT",
-      "predicted": "DASHBOARD_STATS",
-      "confidence": 0.9833
-    },
-    {
-      "text": "past appts for Ethan Harris",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "GET_VISITS",
-      "predicted": "TODAY_APPOINTMENTS",
-      "confidence": 0.9846
-    },
-    {
-      "text": "pt card for sonali",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "SEARCH_PATIENT",
-      "predicted": "GET_CHIEF_COMPLAINT",
-      "confidence": 0.5108
-    },
-    {
-      "text": "pls switch to another doctor",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
+      "expected": "REGISTER_PATIENT",
       "predicted": "BOOK_APPOINTMENT",
-      "confidence": 0.6757
+      "confidence": 0.9624
     },
     {
-      "text": "free times for dr bharti",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9904
-    },
-    {
-      "text": "change the tme slot",
+      "text": "naya patient register kao",
       "expecting": "none",
       "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "CANCEL",
-      "confidence": 0.9597
-    },
-    {
-      "text": "free tims for dr sumit",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9992
-    },
-    {
-      "text": "quit this fow pls",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9999
-    },
-    {
-      "text": "is ibuprofen safe for kids",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "UNKNOWN",
+      "expected": "REGISTER_PATIENT",
       "predicted": "SEARCH_PATIENT",
-      "confidence": 0.4034
+      "confidence": 0.9957
     },
     {
-      "text": "free times for dr olivia",
-      "expecting": "slot",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "CHANGE_DETAIL",
-      "confidence": 0.9956
-    },
-    {
-      "text": "is ibpurofen safe for kids",
+      "text": "RESCHEDULE SALMAN ROBINSON APPOINTMENT",
       "expecting": "none",
       "last_patient": "none",
       "expected": "UNKNOWN",
-      "predicted": "GET_VITALS",
-      "confidence": 0.4413
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.995
     },
     {
-      "text": "get pt gh jk",
+      "text": "reschedule sophia rathore appointment",
       "expecting": "none",
       "last_patient": "none",
-      "expected": "SEARCH_PATIENT",
-      "predicted": "GET_VISITS",
-      "confidence": 0.9912
-    },
-    {
-      "text": "please free times for dr sophia bansal",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_PATIENT",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
       "confidence": 0.996
     },
     {
-      "text": "switch to another physician?",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9997
-    },
-    {
-      "text": "what times is dr liam agarwal available 04 jul",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9993
-    },
-    {
-      "text": "openings for doctor noah on 20 dec",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9997
-    },
-    {
-      "text": "past appts for arif bansal",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "GET_VISITS",
-      "predicted": "TODAY_APPOINTMENTS",
-      "confidence": 0.9837
-    },
-    {
-      "text": "use a different date",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9999
-    },
-    {
-      "text": "nevermind",
-      "expecting": "slot",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "PICK_OPTION",
-      "confidence": 0.9995
-    },
-    {
-      "text": "past appts for samina robinson pls",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "GET_VISITS",
-      "predicted": "TODAY_APPOINTMENTS",
-      "confidence": 0.982
-    },
-    {
-      "text": "check slots for this specialist",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9997
-    },
-    {
-      "text": "PLS CANCEL MY REQUEST",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9998
-    },
-    {
-      "text": "past appts for AB CD please",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "GET_VISITS",
-      "predicted": "TODAY_APPOINTMENTS",
-      "confidence": 0.9902
-    },
-    {
-      "text": "quit this flow?",
-      "expecting": "confirm",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.8756
-    },
-    {
-      "text": "quit ths flow",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9999
-    },
-    {
-      "text": "list past consultations for pq rs",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "GET_VISITS",
-      "predicted": "TODAY_APPOINTMENTS",
-      "confidence": 0.5807
-    },
-    {
-      "text": "pls overview of patient arif jackson",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "SEARCH_PATIENT",
-      "predicted": "DASHBOARD_STATS",
-      "confidence": 0.9902
-    },
-    {
-      "text": "check slots for this doctor?",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9997
-    },
-    {
-      "text": "switch to another physician",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9996
-    },
-    {
-      "text": "abort booking",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9992
-    },
-    {
-      "text": "nevermind",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9999
-    },
-    {
-      "text": "use a different date pls",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9949
-    },
-    {
-      "text": "change the tiem slot",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9998
-    },
-    {
-      "text": "what times is dr sumit martin available 26/11",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9993
-    },
-    {
-      "text": "is ibuprofen safe for kids",
+      "text": "reschedule bilal jackson appointment",
       "expecting": "none",
       "last_patient": "none",
       "expected": "UNKNOWN",
-      "predicted": "SEARCH_PATIENT",
-      "confidence": 0.4034
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9974
     },
     {
-      "text": "what is salman lamba allregic to",
+      "text": "cancel the booking of Ava Rathore",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.8704
+    },
+    {
+      "text": "new registration for Naveen Harris",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9816
+    },
+    {
+      "text": "naya person register karo",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "GET_VITALS",
+      "confidence": 0.6432
+    },
+    {
+      "text": "cancel the appointment of Ethan Narang",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.7194
+    },
+    {
+      "text": "reschedule pranav qureshi booking",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9977
+    },
+    {
+      "text": "reschedule archana harris appt",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.5742
+    },
+    {
+      "text": "reschedule saurabh bansal appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9913
+    },
+    {
+      "text": "reshcedule Mayank appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9993
+    },
+    {
+      "text": "new registration for imran oberoi",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9875
+    },
+    {
+      "text": "create patient record for bharti anderson",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.9999
+    },
+    {
+      "text": "create person record for pranav qureshi",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.9993
+    },
+    {
+      "text": "reschedule kirti agarwal appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9982
+    },
+    {
+      "text": "Reschedule Ethan Upadhyay Slot",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "GET_VITALS",
+      "confidence": 0.9701
+    },
+    {
+      "text": "rschedule Sonali Martin slot",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "GET_VITALS",
+      "confidence": 0.9944
+    },
+    {
+      "text": "reschedule UV WX appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.993
+    },
+    {
+      "text": "and her appointments?",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "GET_VISITS",
+      "predicted": "TODAY_APPOINTMENTS",
+      "confidence": 0.5335
+    },
+    {
+      "text": "create patient record for ethan tandon",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.9999
+    },
+    {
+      "text": "reschedule Ritika Wadhwa consultation",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9655
+    },
+    {
+      "text": "Regster New Patient Arif Bansal",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.8478
+    },
+    {
+      "text": "reschedule shweta parekh appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9927
+    },
+    {
+      "text": "WHAT IS SUMIT NARANG ALERGIC TO",
       "expecting": "none",
       "last_patient": "none",
       "expected": "GET_ALLERGIES",
       "predicted": "UNKNOWN",
-      "confidence": 0.9992
+      "confidence": 0.9783
     },
     {
-      "text": "overview of patient ruksar anderson",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "SEARCH_PATIENT",
-      "predicted": "DASHBOARD_STATS",
-      "confidence": 0.5487
-    },
-    {
-      "text": "is ibuprofen safe for kis",
+      "text": "rschedule abhishek chopra appointment",
       "expecting": "none",
       "last_patient": "none",
       "expected": "UNKNOWN",
-      "predicted": "SEARCH_PATIENT",
-      "confidence": 0.7192
-    },
-    {
-      "text": "Check Slots For This Doctor",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9996
-    },
-    {
-      "text": "free times for dr abhishek martin",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9919
-    },
-    {
-      "text": "Nevermind",
-      "expecting": "slot",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "PICK_OPTION",
-      "confidence": 0.9995
-    },
-    {
-      "text": "abort booking",
-      "expecting": "confirm",
-      "last_patient": "none",
-      "expected": "CANCEL",
       "predicted": "BOOK_APPOINTMENT",
-      "confidence": 0.4196
-    },
-    {
-      "text": "quit this flow pls",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9999
-    },
-    {
-      "text": "list past consultations for Shweta Qureshi",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "GET_VISITS",
-      "predicted": "TODAY_APPOINTMENTS",
-      "confidence": 0.5825
-    },
-    {
-      "text": "openings for doc lm no on tmrw",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9999
-    },
-    {
-      "text": "check slots for this doctor please",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9996
-    },
-    {
-      "text": "CANCEL MY REQUEST",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9996
-    },
-    {
-      "text": "past appts for oliver martin",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "GET_VISITS",
-      "predicted": "TODAY_APPOINTMENTS",
-      "confidence": 0.9872
-    },
-    {
-      "text": "Please Overview Of Patient Mia Thompson",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "SEARCH_PATIENT",
-      "predicted": "DASHBOARD_STATS",
-      "confidence": 0.9899
-    },
-    {
-      "text": "free times for dr Tushar",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9928
-    },
-    {
-      "text": "quit this flow",
-      "expecting": "confirm",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.752
-    },
-    {
-      "text": "openings for physician bilal on 01 dec 2026",
-      "expecting": "slot",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "CHANGE_DETAIL",
-      "confidence": 0.9931
-    },
-    {
-      "text": "can you get symptoms for mayank",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "GET_CHIEF_COMPLAINT",
-      "predicted": "GET_VISITS",
-      "confidence": 0.6098
-    },
-    {
-      "text": "openings for specialist sophia parekh on 26/11",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9999
-    },
-    {
-      "text": "change the time slot",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "CANCEL",
-      "confidence": 0.9667
-    },
-    {
-      "text": "overview of pt pranav tandon",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "SEARCH_PATIENT",
-      "predicted": "DASHBOARD_STATS",
-      "confidence": 0.9754
-    },
-    {
-      "text": "free times for dr seema dutta",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9992
-    },
-    {
-      "text": "switch to another specialist",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9998
-    },
-    {
-      "text": "please free times for dr mayank chopra",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9936
-    },
-    {
-      "text": "get pt Bilal",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "SEARCH_PATIENT",
-      "predicted": "GET_VISITS",
-      "confidence": 0.9411
-    },
-    {
-      "text": "pleae nevermind",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9998
-    },
-    {
-      "text": "nevermind",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9998
-    },
-    {
-      "text": "SUGGEST ANTIBIOTIS FOR SORE THROAT",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "UNKNOWN",
-      "predicted": "GREETING",
-      "confidence": 0.5863
-    },
-    {
-      "text": "openings for doctor bilal thomas on 22 sep",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9998
-    },
-    {
-      "text": "please overview of patient gh jk",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "SEARCH_PATIENT",
-      "predicted": "DASHBOARD_STATS",
-      "confidence": 0.9801
-    },
-    {
-      "text": "nevermind",
-      "expecting": "slot",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "PICK_OPTION",
-      "confidence": 0.9995
-    },
-    {
-      "text": "What Times Is Dr Bharti Available Next Friday",
-      "expecting": "slot",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "CHANGE_DETAIL",
-      "confidence": 0.9886
-    },
-    {
-      "text": "check slots for tis doctor",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9991
-    },
-    {
-      "text": "is ibuprofen safe for kids",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "UNKNOWN",
-      "predicted": "SEARCH_PATIENT",
-      "confidence": 0.4034
-    },
-    {
-      "text": "use a different date",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9999
-    },
-    {
-      "text": "use a different date",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9995
-    },
-    {
-      "text": "nevermind?",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9999
-    },
-    {
-      "text": "check slots for this dr.",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_DATE",
       "confidence": 0.9983
     },
     {
-      "text": "nevermind",
-      "expecting": "patient",
+      "text": "cancel the appointment of PQ RS",
+      "expecting": "none",
       "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_PATIENT",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.8055
+    },
+    {
+      "text": "register new patient Ethan Chopra",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.7557
+    },
+    {
+      "text": "reschedule archana thomas slot",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "GET_VITALS",
+      "confidence": 0.9954
+    },
+    {
+      "text": "reschedule sophia appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9993
+    },
+    {
+      "text": "naay pt register karo",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.9973
+    },
+    {
+      "text": "reschedule rajesh rathore appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9906
+    },
+    {
+      "text": "register new patient mia",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.3549
+    },
+    {
+      "text": "Pls Register New Patient Ruksar",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.8416
+    },
+    {
+      "text": "cancel the appointment of sana dutta",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.4771
+    },
+    {
+      "text": "create patient recrod for ruksar",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.9986
+    },
+    {
+      "text": "free times for dr heena",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "AVAILABLE_SLOTS",
+      "predicted": "GET_VITALS",
+      "confidence": 0.6295
+    },
+    {
+      "text": "register new pt ethan",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.7925
+    },
+    {
+      "text": "Naya Patient Register Kro",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.9995
+    },
+    {
+      "text": "register new patient anjali narang",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.5221
+    },
+    {
+      "text": "what is mayank allegic to",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "GET_ALLERGIES",
+      "predicted": "UNKNOWN",
+      "confidence": 0.9969
+    },
+    {
+      "text": "create patient rcord for CD EF",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.9981
+    },
+    {
+      "text": "reschedule preeti dutta appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9965
+    },
+    {
+      "text": "new registration for mayank please",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9735
+    },
+    {
+      "text": "cancel the appointment of ruksar",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.7523
+    },
+    {
+      "text": "reschedule lucas lamba slot",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "GET_VITALS",
+      "confidence": 0.9074
+    },
+    {
+      "text": "Naya Pt Register Kro",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.9995
+    },
+    {
+      "text": "cancel the appointment of hina",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.6898
+    },
+    {
+      "text": "reschedule pankaj appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9987
+    },
+    {
+      "text": "reschedule shweta qureshi appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9955
+    },
+    {
+      "text": "reschedule Ruksar slot",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "GET_VITALS",
+      "confidence": 0.8536
+    },
+    {
+      "text": "reister new pt vivek bansal",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.9573
+    },
+    {
+      "text": "cancel the appointment of salman",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.8299
+    },
+    {
+      "text": "reschedule uv wx appt",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.6888
+    },
+    {
+      "text": "reschedule ab cd appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9989
+    },
+    {
+      "text": "create pt record for imran bansal",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
       "confidence": 0.9999
     },
     {
-      "text": "PLS GET PATIENT KIRTI NARANG",
+      "text": "reschedule ethan chopra appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9974
+    },
+    {
+      "text": "cancel the appointment of olivia harris",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.6337
+    },
+    {
+      "text": "Reschedule Salman Appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9987
+    },
+    {
+      "text": "Cancel The Appointment Of Yz",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.8056
+    },
+    {
+      "text": "reschedule cd ef appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9924
+    },
+    {
+      "text": "cancel the appointment of mayank tandon",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.5501
+    },
+    {
+      "text": "Person Crad For Pranav Thompson",
       "expecting": "none",
       "last_patient": "none",
       "expected": "SEARCH_PATIENT",
       "predicted": "GET_VITALS",
-      "confidence": 0.3845
+      "confidence": 0.6762
     },
     {
-      "text": "past appts for xy zw",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "GET_VISITS",
-      "predicted": "TODAY_APPOINTMENTS",
-      "confidence": 0.9789
-    },
-    {
-      "text": "is ibuprofen safe for kids",
+      "text": "reshedule pranav thomas appointment",
       "expecting": "none",
       "last_patient": "none",
       "expected": "UNKNOWN",
-      "predicted": "SEARCH_PATIENT",
-      "confidence": 0.4034
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9786
     },
     {
-      "text": "openings for doctor Imran on next thursday",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9998
-    },
-    {
-      "text": "openings for doctor QR on 10 May",
-      "expecting": "confirm",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "CHANGE_DETAIL",
-      "confidence": 0.3955
-    },
-    {
-      "text": "can you change the time slot",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9997
-    },
-    {
-      "text": "list past consultations for pq rs",
+      "text": "please need help",
       "expecting": "none",
       "last_patient": "none",
-      "expected": "GET_VISITS",
-      "predicted": "TODAY_APPOINTMENTS",
-      "confidence": 0.5807
+      "expected": "HELP",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.4835
     },
     {
-      "text": "WHAT TIMES IS DR AB CD AVAILABLE 26 NOV",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9973
-    },
-    {
-      "text": "pls free times for dr mayank",
-      "expecting": "slot",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "CHANGE_DETAIL",
-      "confidence": 0.9881
-    },
-    {
-      "text": "cancel my request",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9998
-    },
-    {
-      "text": "Quit This Flow",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9999
-    },
-    {
-      "text": "please nevermind",
-      "expecting": "confirm",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.377
-    },
-    {
-      "text": "change the time slot",
+      "text": "Cancel The Appointment Of Emma",
       "expecting": "none",
       "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
+      "expected": "UNKNOWN",
       "predicted": "CANCEL",
-      "confidence": 0.9667
+      "confidence": 0.6902
     },
     {
-      "text": "overview of pt ruksar",
+      "text": "Naa Patient Register Karo",
       "expecting": "none",
       "last_patient": "none",
-      "expected": "SEARCH_PATIENT",
-      "predicted": "DASHBOARD_STATS",
-      "confidence": 0.9868
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.9833
     },
     {
-      "text": "quit this flw",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9999
-    },
-    {
-      "text": "Overview Of Patient Samina Tandon",
+      "text": "create patient record for sophia",
       "expecting": "none",
       "last_patient": "none",
-      "expected": "SEARCH_PATIENT",
-      "predicted": "DASHBOARD_STATS",
-      "confidence": 0.5444
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.9998
     },
     {
-      "text": "openings for doctor sophia on 10 may",
-      "expecting": "confirm",
+      "text": "reschedule wx appointment",
+      "expecting": "none",
       "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "CHANGE_DETAIL",
-      "confidence": 0.3382
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9986
     },
     {
-      "text": "Change The Time Slot",
-      "expecting": "doctor",
+      "text": "slot hisory of rajesh thompson",
+      "expecting": "none",
+      "last_patient": "Samina Martin",
+      "expected": "GET_VISITS",
+      "predicted": "GET_VITALS",
+      "confidence": 0.9463
+    },
+    {
+      "text": "Reschedule Oliver Agarwal Slot",
+      "expecting": "none",
       "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_DOCTOR",
+      "expected": "UNKNOWN",
+      "predicted": "GET_VITALS",
+      "confidence": 0.8368
+    },
+    {
+      "text": "cancel the appointment of sonali white",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.5464
+    },
+    {
+      "text": "new registration for noah qureshi",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9782
+    },
+    {
+      "text": "pls create patient record for liam rathore",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.9995
+    },
+    {
+      "text": "cancel the appointment of lucas rathore",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.6391
+    },
+    {
+      "text": "reschdule tushar appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
       "confidence": 0.9994
     },
     {
-      "text": "is ibuprofen safe for kids",
+      "text": "create patient record for imran white",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.9999
+    },
+    {
+      "text": "cancel the appointment of lucas oberoi",
       "expecting": "none",
       "last_patient": "none",
       "expected": "UNKNOWN",
-      "predicted": "SEARCH_PATIENT",
-      "confidence": 0.4034
+      "predicted": "CANCEL",
+      "confidence": 0.5076
     },
     {
-      "text": "Switch To Aother Doctor",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9998
-    },
-    {
-      "text": "switch to another doctor",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.999
-    },
-    {
-      "text": "change the time slot",
+      "text": "reschedule Bilal appt",
       "expecting": "none",
       "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "CANCEL",
-      "confidence": 0.9667
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.5005
     },
     {
-      "text": "kindly change the time slot",
-      "expecting": "patient",
+      "text": "Cancel The Appointment Of Lucas Robinson",
+      "expecting": "none",
       "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9997
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.5091
     },
     {
-      "text": "check slots for this doctor",
-      "expecting": "slot",
+      "text": "register new person ritika",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.6952
+    },
+    {
+      "text": "Naya Pt Register Karo",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.9956
+    },
+    {
+      "text": "cancel the appointment of sophia",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.7185
+    },
+    {
+      "text": "New Registration For Pranav",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9546
+    },
+    {
+      "text": "cancel the appointment of madhuri",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.8043
+    },
+    {
+      "text": "CANCEL THE APPOINTMENT OF CD EF",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.5105
+    },
+    {
+      "text": "cancel the appointment of arif",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.8282
+    },
+    {
+      "text": "cancel the appointment of imran",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.6382
+    },
+    {
+      "text": "need help",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "HELP",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.4912
+    },
+    {
+      "text": "cancel the appointment of pranav garcia",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.542
+    },
+    {
+      "text": "NEW REGISTRATION FOR NAVEEN JAIN",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9869
+    },
+    {
+      "text": "reschedule arif ghosh booking",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9961
+    },
+    {
+      "text": "cancel the appointment of anjali vyas",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.5619
+    },
+    {
+      "text": "add a new patient please",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "UNKNOWN",
+      "confidence": 0.9767
+    },
+    {
+      "text": "cancel the appointment of lm no",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.6876
+    },
+    {
+      "text": "pls add a new person",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.5797
+    },
+    {
+      "text": "new registration for naveen agarwal",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.978
+    },
+    {
+      "text": "reschedule abhishek zaveri appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9922
+    },
+    {
+      "text": "reschedule mia harris appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9959
+    },
+    {
+      "text": "reschedule Shweta Robinson booking",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9982
+    },
+    {
+      "text": "reschedule Shweta Oberoi appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9971
+    },
+    {
+      "text": "add a new patient",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "UNKNOWN",
+      "confidence": 0.9651
+    },
+    {
+      "text": "Cancel The Appointment Of Qr",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.7133
+    },
+    {
+      "text": "Free Tiems For Dr Samina Tandon",
+      "expecting": "none",
       "last_patient": "none",
       "expected": "AVAILABLE_SLOTS",
-      "predicted": "CHANGE_DETAIL",
+      "predicted": "GET_VITALS",
+      "confidence": 0.9924
+    },
+    {
+      "text": "add a new person",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "UNKNOWN",
+      "confidence": 0.9248
+    },
+    {
+      "text": "rescehdule seema rathore appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
       "confidence": 0.9984
     },
     {
-      "text": "check slots for this doctor",
-      "expecting": "date",
+      "text": "reschedule pq rs booking",
+      "expecting": "none",
       "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_DATE",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9976
+    },
+    {
+      "text": "reschedule GH JK appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9985
+    },
+    {
+      "text": "reschedule Kirti Rathore consultation",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9588
+    },
+    {
+      "text": "cancel the appointment of rajesh",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.7268
+    },
+    {
+      "text": "Register New Patient Naveen Tandon",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.796
+    },
+    {
+      "text": "create patient record for ruksar",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.9999
+    },
+    {
+      "text": "cancel the appointment of salman oberoi",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.5543
+    },
+    {
+      "text": "reschedule ritika harris appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
       "confidence": 0.9991
     },
     {
-      "text": "is ibuprofen safe for kids",
+      "text": "register new patient tushar",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.5003
+    },
+    {
+      "text": "new registration for Rajesh Jackson",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.982
+    },
+    {
+      "text": "reschedule preeti madan appointment",
       "expecting": "none",
       "last_patient": "none",
       "expected": "UNKNOWN",
-      "predicted": "SEARCH_PATIENT",
-      "confidence": 0.4034
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9941
     },
     {
-      "text": "past appts for madhuri upadhyay",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "GET_VISITS",
-      "predicted": "TODAY_APPOINTMENTS",
-      "confidence": 0.9867
-    },
-    {
-      "text": "is ibuprofen safe for kids",
+      "text": "cancel the appointment of xy zw",
       "expecting": "none",
       "last_patient": "none",
       "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.5961
+    },
+    {
+      "text": "create patient record for pranav pls",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
       "predicted": "SEARCH_PATIENT",
-      "confidence": 0.4034
+      "confidence": 0.9999
     },
     {
-      "text": "use a different dtae",
-      "expecting": "doctor",
+      "text": "create patient record for cd ef pls",
+      "expecting": "none",
       "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9978
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.9998
     },
     {
-      "text": "what times is dr pranav anderson available 14 oct",
-      "expecting": "date",
+      "text": "rescheule imran bansal appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9944
+    },
+    {
+      "text": "cancel the appointment of pranav ghosh",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.6928
+    },
+    {
+      "text": "cancel the appointment of tushar",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.7929
+    },
+    {
+      "text": "reschedule tushar bansal booking",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9968
+    },
+    {
+      "text": "reschedule bharti zaveri appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9965
+    },
+    {
+      "text": "Rescehdule Qr Appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9992
+    },
+    {
+      "text": "please free times for dr bharti",
+      "expecting": "none",
       "last_patient": "none",
       "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9996
+      "predicted": "GET_VITALS",
+      "confidence": 0.9128
     },
     {
-      "text": "check slots for this doctor?",
-      "expecting": "slot",
+      "text": "reschedule mayank appointment",
+      "expecting": "none",
       "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "CHANGE_DETAIL",
-      "confidence": 0.9983
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9992
     },
     {
-      "text": "create booking for salman agarwal wih dr uv wx",
+      "text": "CANCEL THE APPOINTMENT OF GH JK",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.6934
+    },
+    {
+      "text": "new registration for saurabh",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9655
+    },
+    {
+      "text": "cancel the appointment of ethan thomas",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.6128
+    },
+    {
+      "text": "reschedule Noah Martin appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9908
+    },
+    {
+      "text": "reschedule Saurabh Qureshi appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9863
+    },
+    {
+      "text": "RESCHEDULE RAJESH LAMBA APPOINTMENT",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9882
+    },
+    {
+      "text": "cancel the appointment of ava narang",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.69
+    },
+    {
+      "text": "reschedule Lucas Bansal appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9976
+    },
+    {
+      "text": "naya patient regster karo",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.9712
+    },
+    {
+      "text": "create patient record for saurabh vyas pls",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.9999
+    },
+    {
+      "text": "cancel the appointment of Sumit Ghosh",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.7618
+    },
+    {
+      "text": "register new patient pankaj martin",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.6697
+    },
+    {
+      "text": "register new patient mia wadhwa",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.8173
+    },
+    {
+      "text": "plaese add a new person",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.4522
+    },
+    {
+      "text": "add a new persno",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "UNKNOWN",
+      "confidence": 0.9691
+    },
+    {
+      "text": "create bookign for ava with dr preeti zaveri",
       "expecting": "none",
       "last_patient": "none",
       "expected": "BOOK_APPOINTMENT",
       "predicted": "AVAILABLE_SLOTS",
-      "confidence": 0.5872
+      "confidence": 0.8527
     },
     {
-      "text": "is ibuprofen safe for kids",
+      "text": "reschedule ava appt",
       "expecting": "none",
       "last_patient": "none",
       "expected": "UNKNOWN",
-      "predicted": "SEARCH_PATIENT",
-      "confidence": 0.4034
-    },
-    {
-      "text": "switch to another doc",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9987
-    },
-    {
-      "text": "alleric reactions of sonali bansal",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "GET_ALLERGIES",
-      "predicted": "GET_VITALS",
-      "confidence": 0.6854
-    },
-    {
-      "text": "check slots for this doctor",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9996
-    },
-    {
-      "text": "Free Times For Dr Preeti",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9997
-    },
-    {
-      "text": "switch to another doctor",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
       "predicted": "BOOK_APPOINTMENT",
-      "confidence": 0.5789
+      "confidence": 0.5744
     },
     {
-      "text": "nevermind",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9999
-    },
-    {
-      "text": "quit this flow",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9999
-    },
-    {
-      "text": "what times is dr uv wx available 26 nov",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9993
-    },
-    {
-      "text": "check slots for this doctor",
-      "expecting": "slot",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "CHANGE_DETAIL",
-      "confidence": 0.9984
-    },
-    {
-      "text": "quit this flow",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9999
-    },
-    {
-      "text": "change the time slot",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9994
-    },
-    {
-      "text": "pls get patient preeti wadhwa",
+      "text": "create patient record for olivia oberoi",
       "expecting": "none",
       "last_patient": "none",
-      "expected": "SEARCH_PATIENT",
-      "predicted": "GET_VISITS",
-      "confidence": 0.5392
-    },
-    {
-      "text": "pls check slots for this doctor",
-      "expecting": "slot",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "CHANGE_DETAIL",
-      "confidence": 0.9978
-    },
-    {
-      "text": "abort booking",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9992
-    },
-    {
-      "text": "abort booking",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_PATIENT",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
       "confidence": 0.9998
     },
     {
-      "text": "change the time slot",
+      "text": "new registration for gh jk",
       "expecting": "none",
       "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "CANCEL",
-      "confidence": 0.9667
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9733
     },
     {
-      "text": "check slots for this physician",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9997
-    },
-    {
-      "text": "check slots for this doctor",
-      "expecting": "doctor",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_DOCTOR",
-      "confidence": 0.9996
-    },
-    {
-      "text": "past appts for abhishek robinson",
+      "text": "Add A New Pt",
       "expecting": "none",
       "last_patient": "none",
-      "expected": "GET_VISITS",
-      "predicted": "TODAY_APPOINTMENTS",
-      "confidence": 0.9814
+      "expected": "REGISTER_PATIENT",
+      "predicted": "UNKNOWN",
+      "confidence": 0.9571
     },
     {
-      "text": "FREE TIMES FOR DR QR",
-      "expecting": "slot",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "CHANGE_DETAIL",
-      "confidence": 0.9961
-    },
-    {
-      "text": "quit this flwo",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9999
-    },
-    {
-      "text": "use a different date",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9999
-    },
-    {
-      "text": "openings for doctor sonali on next sunday",
-      "expecting": "confirm",
-      "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "CHANGE_DETAIL",
-      "confidence": 0.8201
-    },
-    {
-      "text": "is ibuprofen safe for kids",
+      "text": "reschedule xy zw appointment",
       "expecting": "none",
       "last_patient": "none",
       "expected": "UNKNOWN",
-      "predicted": "SEARCH_PATIENT",
-      "confidence": 0.4034
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9947
     },
     {
-      "text": "free times for dr Naveen",
-      "expecting": "date",
+      "text": "pls create patient record for sophia",
+      "expecting": "none",
       "last_patient": "none",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "FILL_DATE",
-      "confidence": 0.999
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.9995
+    },
+    {
+      "text": "cancel the appointment of mia",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.78
+    },
+    {
+      "text": "cancel the appointment of Bharti Martinez",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.6237
+    },
+    {
+      "text": "Register New Patient Lucas",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.4262
+    },
+    {
+      "text": "naya patient register karo",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.976
+    },
+    {
+      "text": "create patient record for mia agarwal",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.9999
+    },
+    {
+      "text": "register new patient oliver",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.4608
+    },
+    {
+      "text": "reschedule arif appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9993
+    },
+    {
+      "text": "please new registration for mia jackson",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9821
+    },
+    {
+      "text": "reschedule seema robinson appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9978
+    },
+    {
+      "text": "cancel the appointment of lucas narang",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.7015
+    },
+    {
+      "text": "cancel the appointment of olivia saxena",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.6977
+    },
+    {
+      "text": "Register New Patient Kirti Rathore",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.7332
+    },
+    {
+      "text": "Reschedule Abhishek Appt",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.558
+    },
+    {
+      "text": "add a new peron",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "UNKNOWN",
+      "confidence": 0.8847
+    },
+    {
+      "text": "Cancel The Appointment Of Lucas Zaveri",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.7173
+    },
+    {
+      "text": "reschedule rajesh parekh appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9757
+    },
+    {
+      "text": "NEED HELP?",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "HELP",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.544
+    },
+    {
+      "text": "register new patient Kirti Harris",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.7339
+    },
+    {
+      "text": "can you give me dashboard numbers",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "DASHBOARD_STATS",
+      "predicted": "UNKNOWN",
+      "confidence": 0.9987
+    },
+    {
+      "text": "cancel the appointment of Preeti",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.7767
+    },
+    {
+      "text": "RESCHEDULE SANA APPOINTMENT",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9993
     }
   ],
   "real_style_test_csv": [
     {
-      "text": "latest vitlas for saurabh dutta",
+      "text": "give me clinic overview",
       "expecting": "none",
       "last_patient": "none",
-      "expected": "GET_VITALS",
-      "predicted": "DASHBOARD_STATS",
-      "confidence": 0.6704
+      "expected": "DASHBOARD_STATS",
+      "predicted": "UNKNOWN",
+      "confidence": 0.6758
     },
     {
-      "text": "past appts for noah martin",
+      "text": "register new patient",
       "expecting": "none",
       "last_patient": "none",
-      "expected": "GET_VISITS",
-      "predicted": "TODAY_APPOINTMENTS",
-      "confidence": 0.9822
-    },
-    {
-      "text": "show me all available slots for this doctor",
-      "expecting": "slot",
-      "last_patient": "Pranav Agarwal",
-      "expected": "AVAILABLE_SLOTS",
-      "predicted": "CHANGE_DETAIL",
-      "confidence": 0.9959
-    },
-    {
-      "text": "switch doctor",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "CHANGE_DETAIL",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9997
-    },
-    {
-      "text": "cancel",
-      "expecting": "slot",
-      "last_patient": "Pranav Agarwal",
-      "expected": "CANCEL",
-      "predicted": "PICK_OPTION",
-      "confidence": 0.9994
-    },
-    {
-      "text": "stop booking now",
-      "expecting": "date",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_DATE",
-      "confidence": 0.9998
-    },
-    {
-      "text": "nevermind",
-      "expecting": "patient",
-      "last_patient": "none",
-      "expected": "CANCEL",
-      "predicted": "FILL_PATIENT",
-      "confidence": 0.9999
-    },
-    {
-      "text": "prescribe dosage of amoxicillin",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "UNKNOWN",
-      "predicted": "HELP",
-      "confidence": 0.3015
-    },
-    {
-      "text": "is ibuprofen safe for kids",
-      "expecting": "none",
-      "last_patient": "none",
-      "expected": "UNKNOWN",
+      "expected": "REGISTER_PATIENT",
       "predicted": "SEARCH_PATIENT",
-      "confidence": 0.4034
+      "confidence": 0.5586
+    },
+    {
+      "text": "new patient ramesh sharma",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.9825
+    },
+    {
+      "text": "naya patient register karo",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "REGISTER_PATIENT",
+      "predicted": "SEARCH_PATIENT",
+      "confidence": 0.976
+    },
+    {
+      "text": "cancel the appointment of ramesh",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "CANCEL",
+      "confidence": 0.4365
+    },
+    {
+      "text": "reschedule priya appointment",
+      "expecting": "none",
+      "last_patient": "none",
+      "expected": "UNKNOWN",
+      "predicted": "BOOK_APPOINTMENT",
+      "confidence": 0.9876
     }
   ]
 }

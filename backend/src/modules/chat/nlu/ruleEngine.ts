@@ -24,6 +24,7 @@ export type IntentType =
   | 'TODAY_APPOINTMENTS'
   | 'DASHBOARD_STATS'
   | 'BOOK_APPOINTMENT'
+  | 'REGISTER_PATIENT'
   | 'CHANGE_BOOKING_FIELD'
   | 'SELECT_CANDIDATE'
   | 'SLOT_REPLY'
@@ -208,7 +209,9 @@ export function parseText(rawText: string, context?: DialogueState | null): Pars
       const d = cleanNameSpan(docMatch[1]);
       if (d.length >= 2) entities.doctor = d;
     }
-    const patMatch = lower.match(/\b(?:patient)\s+([a-z0-9.\s]+?)(?:\s+(?:with|for|on|at|today|tomorrow|tmrw|dr|doctor)\b|$)/i);
+    const patMatch =
+      lower.match(/\b(?:patient)\s+([a-z0-9.\s]+?)(?:\s+(?:with|for|on|at|today|tomorrow|tmrw|dr|doctor)\b|$)/i) ||
+      lower.match(/\bfor\s+(?!today\b|tomorrow\b|tmrw\b|dr\b|doctor\b)([a-z][a-z0-9.\s]{1,40})$/i);
     if (patMatch?.[1]) {
       const p = cleanNameSpan(patMatch[1]);
       if (p.length >= 2) entities.patient = p;
@@ -298,14 +301,32 @@ export function parseText(rawText: string, context?: DialogueState | null): Pars
     return { intent: 'GET_VISITS', entities: patient ? { patient } : {}, confidence: 0.9 };
   }
 
-  // 8. Patient search ("patient sm", "find ramesh", "overview of patient imran jackson", "locate pt olivia", "get patient ritika dutta")
+  // 8. Register patient ("register new patient", "new patient ramesh sharma", "add patient", "patient registration")
+  //    Exclude "registration details/date/info/card of X" which stays SEARCH_PATIENT.
+  const isRegDetailsQuery = /\bregistration\s+(?:details?|date|info|card)\b/i.test(lower);
+  if (!isRegDetailsQuery) {
+    const regMatch = lower.match(
+      /^(?:(?:please|pls|kindly|can you)\s+)?(?:register\s+(?:a\s+)?(?:new\s+)?patient|new\s+patient|add\s+(?:a\s+)?(?:new\s+)?patient|create\s+patient(?:\s+record)?|patient\s+registration|new\s+registration|naya\s+patient\s+register\s+karo|register)(?:\s+(.+))?$/i
+    );
+    if (regMatch) {
+      const rawName = (regMatch[1] || '').replace(/\b(please|pls|now|karo|record)\b/gi, '').trim();
+      const patient = rawName.length >= 2 ? cleanNameSpan(rawName) : undefined;
+      return {
+        intent: 'REGISTER_PATIENT',
+        entities: patient ? { patient } : {},
+        confidence: 0.94,
+      };
+    }
+  }
+
+  // 9. Patient search ("patient sm", "find ramesh", "overview of patient imran jackson", "locate pt olivia", "get patient ritika dutta")
   const strippedForSearch = lower
     .replace(/^(?:please|pls|kindly|can you|could you|help me)\s+/i, '')
     .replace(/\s+(?:please|pls|now)[?.!]*$/i, '')
     .replace(/[?.!]+$/g, '')
     .trim();
   const searchMatch = strippedForSearch.match(
-    /^(?:(?:overview|summary|profile|details)\s+(?:of|for)\s+(?:patient|pt)|search\s+(?:patient|pt)|find\s+(?:patient|pt)|locate\s+(?:patient|pt)|get\s+(?:patient|pt)|look\s*up\s+(?:patient|pt)|patient|pt|search|find|locate|lookup)\s+(.+)$/i
+    /^(?:(?:overview|summary|profile|details|registration\s+(?:details?|date|info))\s+(?:of|for)\s+(?:(?:patient|pt)\s+)?|(?:search|find|locate|get|look\s*up)\s+(?:patient|pt)\s+|(?:patient|pt|search|find|locate|lookup)\s+)(.+)$/i
   );
   if (searchMatch?.[1]) {
     const patient = cleanNameSpan(searchMatch[1]);

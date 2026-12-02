@@ -45,6 +45,12 @@ export interface ToolExecutionResult {
 
 // ─── Known Roles & Permissions ────────────────────────────────────────────────
 
+export const PATIENT_REGISTRATION_ROLES: ReadonlySet<string> = new Set([
+  'administrator',
+  'receptionist',
+  'nurse',
+]);
+
 const CLINICAL_AND_ADMIN_TOOLS = new Set([
   'search_patient',
   'get_patient_summary',
@@ -59,9 +65,9 @@ const CLINICAL_AND_ADMIN_TOOLS = new Set([
 ]);
 
 const ALLOWED_TOOLS_BY_ROLE: Record<CanonicalRole, Set<string>> = {
-  administrator: CLINICAL_AND_ADMIN_TOOLS,
+  administrator: new Set([...CLINICAL_AND_ADMIN_TOOLS, 'register_patient']),
   doctor: CLINICAL_AND_ADMIN_TOOLS,
-  nurse: CLINICAL_AND_ADMIN_TOOLS,
+  nurse: new Set([...CLINICAL_AND_ADMIN_TOOLS, 'register_patient']),
   receptionist: new Set([
     'search_patient',
     'get_patient_summary',
@@ -73,6 +79,7 @@ const ALLOWED_TOOLS_BY_ROLE: Record<CanonicalRole, Set<string>> = {
     'get_available_slots',
     'get_dashboard_stats',
     'prepare_appointment',
+    'register_patient',
   ]),
   lab: new Set([
     'search_patient',
@@ -82,7 +89,7 @@ const ALLOWED_TOOLS_BY_ROLE: Record<CanonicalRole, Set<string>> = {
     'list_doctors',
     'get_available_slots',
     'get_dashboard_stats',
-    // DENIED: get_patient_allergies, get_chief_complaint, prepare_appointment
+    // DENIED: get_patient_allergies, get_chief_complaint, prepare_appointment, register_patient
   ]),
 };
 
@@ -97,6 +104,10 @@ export function canRoleExecuteTool(rawRole: string, toolName: string): boolean {
 export function maskNamesInText(text?: string, names?: string[]): string | null {
   if (!text) return null;
   let masked = text.slice(0, 1000);
+  // Mask phone numbers (10-digit Indian mobile, optional +91 or leading 0) and DOB dates
+  masked = masked.replace(/(?:\+?91[\s-]?)?0?[6-9]\d{9}\b/g, '[PHONE_REDACTED]');
+  masked = masked.replace(/\b\d{1,2}[\/\-]\d{1,2}[\/\-](?:19|20)\d{2}\b/g, '[DOB_REDACTED]');
+  masked = masked.replace(/\b(?:19|20)\d{2}-\d{2}-\d{2}\b/g, '[DOB_REDACTED]');
   if (names && names.length > 0) {
     for (const rawName of names) {
       const clean = (rawName || '').trim();

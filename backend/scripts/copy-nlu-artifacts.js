@@ -6,7 +6,7 @@ const srcCandidates = [
   path.resolve(__dirname, '../src/modules/chat/nlu/artifacts'),
 ];
 const destDir = path.resolve(__dirname, '../dist/modules/chat/nlu/artifacts');
-const files = ['model.onnx', 'model.onnx.data', 'vocab.json', 'labels.json'];
+const files = ['model.onnx', 'model.onnx.data', 'vocab.json', 'labels.json', 'manifest.json'];
 
 fs.mkdirSync(destDir, { recursive: true });
 

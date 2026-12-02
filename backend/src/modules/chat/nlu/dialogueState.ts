@@ -6,7 +6,19 @@
  * last candidate list (for button & ordinal validation), and partial booking state.
  */
 
-export type ExpectedSlot = 'patient' | 'doctor' | 'date' | 'slot' | 'confirm' | null;
+export type ExpectedSlot =
+  | 'patient'
+  | 'doctor'
+  | 'date'
+  | 'slot'
+  | 'confirm'
+  | 'reg_name'
+  | 'reg_dob'
+  | 'reg_gender'
+  | 'reg_phone'
+  | 'reg_dup_confirm'
+  | 'reg_confirm'
+  | null;
 
 export interface CandidateOption {
   id: string;
@@ -26,7 +38,22 @@ export interface BookingDraft {
   startedFromCard?: boolean;
 }
 
+export interface RegistrationDraft {
+  firstName?: string;
+  lastName?: string;
+  dob?: string; // YYYY-MM-DD
+  pendingAgeConfirm?: number;
+  pendingDobEstimate?: string;
+  gender?: 'Male' | 'Female' | 'Other';
+  phone?: string; // 10-digit Indian mobile
+  duplicateMatches?: Array<{ id: string; name: string; dob: string | null; phoneLast4: string }>;
+  overrideDuplicate?: boolean;
+  overrideDuplicateConfirmed?: boolean;
+  editingField?: 'name' | 'dob' | 'gender' | 'phone';
+}
+
 export interface DialogueState {
+  flow?: 'booking' | 'registration';
   expecting: ExpectedSlot;
   lastPatientId?: string;
   lastPatientName?: string;
@@ -34,6 +61,7 @@ export interface DialogueState {
   lastDoctorName?: string;
   candidateList?: CandidateOption[];
   booking?: BookingDraft;
+  registration?: RegistrationDraft;
   updatedAt: number;
 }
 
@@ -80,8 +108,10 @@ export function clearBookingState(userId: string): void {
   const current = getDialogueState(userId);
   if (!current) return;
   upsertDialogueState(userId, {
+    flow: undefined,
     expecting: null,
     booking: undefined,
+    registration: undefined,
     candidateList: undefined,
   });
 }
