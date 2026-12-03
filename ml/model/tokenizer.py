@@ -20,6 +20,7 @@ CHAR_SLOTS = 4
 PAD_TOKEN = "[PAD]"
 UNK_TOKEN = "[UNK]"
 CLS_TOKEN = "[CLS]"
+NAME_TOKEN = "[name]"
 
 
 def fnv1a_32(text: str) -> int:
@@ -65,7 +66,7 @@ def tokenize_with_spans(input_str: str):
         q_spans.append(None)
 
     # Question tokens with character spans relative to q_part
-    for m in re.finditer(r"[a-z0-9]+|[^\s\w]", q_part):
+    for m in re.finditer(r"\[name\]|[a-z0-9]+|[^\s\w]", q_part):
         tokens.append(m.group(0))
         q_spans.append((m.start(), m.end()))
 
@@ -73,7 +74,7 @@ def tokenize_with_spans(input_str: str):
 
 
 def char_ngrams_for_token(tok: str) -> list:
-    if tok in (PAD_TOKEN, UNK_TOKEN, CLS_TOKEN) or tok.startswith("ctx_"):
+    if tok in (PAD_TOKEN, UNK_TOKEN, CLS_TOKEN, NAME_TOKEN) or tok.startswith("ctx_"):
         return [0] * CHAR_SLOTS
     padded = f"<{tok}>"
     grams = []
@@ -102,9 +103,9 @@ class NluTokenizer:
         for inp in inputs:
             toks, _ = tokenize_with_spans(inp)
             for t in toks:
-                if t not in (PAD_TOKEN, UNK_TOKEN, CLS_TOKEN):
+                if t not in (PAD_TOKEN, UNK_TOKEN, CLS_TOKEN, NAME_TOKEN):
                     counts[t] += 1
-        vocab = {PAD_TOKEN: 0, UNK_TOKEN: 1, CLS_TOKEN: 2}
+        vocab = {PAD_TOKEN: 0, UNK_TOKEN: 1, CLS_TOKEN: 2, NAME_TOKEN: 3}
         for tok, freq in counts.most_common(max_vocab - len(vocab)):
             if freq >= min_freq and tok not in vocab:
                 vocab[tok] = len(vocab)

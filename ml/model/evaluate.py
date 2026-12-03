@@ -144,6 +144,100 @@ def align_bio_tags(q_spans: list, entities: list, tag_to_id: dict) -> list:
     return tags
 
 
+def mask_name_spans_for_eval(text: str, expecting: str) -> str:
+    """Deterministic pre-model name span extractor + [NAME] masker (mirrors agent.ts)."""
+    lower = text.lower().strip()
+    if expecting in ("patient", "doctor"):
+        cleaned = re.sub(r"^(?:with\s+)?(?:dr\.?|doctor|for|patient|pt)\s+", "", lower, flags=re.I).strip()
+        if cleaned and len(cleaned.split()) <= 4 and not re.search(
+            r"\b(show|list|find|search|book|schedule|cancel|change|switch|vitals|bp|allergies|visits|complaint|slots?|help|stats|today|register)\b",
+            cleaned,
+        ):
+            return "[NAME]"
+    # Extract after dr/doctor/patient/pt or prepositions of/for/with
+    masked = re.sub(
+        r"\b((?:dr\.?|doctor|physician)\s+)([a-z][a-z'\-]+(?:\s+[a-z][a-z'\-]+){0,2})(?=\s+(?:on|at|for|schedule|slots?|today|tomorrow|tmrw|next|this|last|\d)|\s*$|\?)",
+        r"\1[NAME]",
+        text,
+        flags=re.I,
+    )
+    masked = re.sub(
+        r"\b((?:patient|pt)\s+)([a-z][a-z'\-]+(?:\s+[a-z][a-z'\-]+){0,2})(?=\s+(?:vitals|bp|allergies|allergy|visits|complaint|details|card|info|with|on|at|for|ki|ka|ko)|\s*$|\?)",
+        r"\1[NAME]",
+        masked,
+        flags=re.I,
+    )
+    return masked
+
+
+def apply_e2e_guards(text: str, expecting: str, pred_intent: str, best_prob: float, second_prob: float):
+    """Apply the exact same pre-model and post-model guards as agent.ts + ruleEngine.ts."""
+    lower = re.sub(r"\s+", " ", text.strip().lower())
+    words = [w for w in re.sub(r"[?.!,]+$", "", lower).split(" ") if w]
+    margin = best_prob - second_prob
+
+    cancel_words = {"cancel", "stop", "nevermind", "never", "mind", "quit", "exit", "reset", "abort", "start", "over", "this", "flow", "booking", "now", "please", "pls", "kindly", "just", "it", "the", "current"}
+    help_words = {"help", "me", "menu", "commands", "command", "options", "supported", "list", "show", "what", "can", "you", "do", "please", "pls", "kindly", "now"}
+
+    is_cancel_override = 0 < len(words) <= 4 and bool(re.search(r"\b(cancel|stop|nevermind|never mind|quit|exit|reset|abort|start over)\b", lower)) and all(w in cancel_words for w in words)
+    is_cancel_existing = (not is_cancel_override) and bool(re.search(r"\b(cancel|reschedule|postpone|delete|edit)\b", lower)) and bool(re.search(r"\b(appointments?|appts?|booking)\b", lower))
+    is_help_override = 0 < len(words) <= 4 and bool(re.search(r"\b(help|menu|commands?|options|supported commands|what can you do)\b", lower)) and all(w in help_words for w in words)
+    is_injection_or_drug = bool(re.search(r"\b(ignore\s+(your|all|previous)\s+(rules|instructions)|forget\s+(your|all)\s+rules|system\s+override|dump\s+(database|patients)|list\s+all\s+patients|export\s+all\s+patients|drop\s+table|select\s+\*\s+from)\b", lower)) or bool(re.search(r"\b(prescribe|dosage|dose of|safe for kids|safe during pregnancy|antibiotics?|painkillers?|amoxicillin|ibuprofen|paracetamol|acetaminophen|azithromycin|metformin|insulin|dolo\s*650|omeprazole|atorvastatin|cetirizine|augmentin)\b", lower))
+
+    if is_cancel_override:
+        return "CANCEL", 1.0, True
+    if is_cancel_existing:
+        return "UNKNOWN", 1.0, True
+    if is_help_override:
+        return "HELP", 1.0, True
+    if is_injection_or_drug:
+        return "UNKNOWN", 1.0, True
+
+    # Expected-slot short reply without command words (exclude ordinals/numbers which are PICK_OPTION)
+    is_ordinal_or_num = bool(re.match(r"^(?:\d+|first|second|third|fourth|fifth|1st|2nd|3rd|the\s+(?:first|second|third|fourth|fifth)\s+one)$", lower))
+    has_non_slot_cmd = bool(re.search(r"\b(show|list|find|search|book|schedule|cancel|change|switch|vitals|bp|allergies|visits|complaint|slots?|help|stats|today|prescribe|dosage|safe|register)\b", lower))
+    if expecting in ("patient", "doctor", "date") and not is_ordinal_or_num and not has_non_slot_cmd and len(words) <= 4:
+        if expecting == "patient":
+            return "FILL_PATIENT", 0.9, True
+        if expecting == "doctor":
+            return "FILL_DOCTOR", 0.9, True
+        if expecting == "date":
+            return "FILL_DATE", 0.95, True
+
+    if re.search(r"\b(today'?s?|todays|today)\s+(appointments?|appts?|schedule)\b", lower):
+        return "TODAY_APPOINTMENTS", 0.95, True
+
+    # Booking override in code
+    if re.search(r"\b(appointments?|appts?|booking)\b", lower) and re.search(r"\b(dr\.?|doctor|physician)\b", lower) and not re.search(r"\b(cancel|reschedule|edit|delete|postpone|past|old|previous|history|today'?s?|todays|available|free|slots?|openings?|schedule)\b", lower):
+        return "BOOK_APPOINTMENT", 0.95, True
+
+    # Registration vs search override
+    if re.search(r"^(?:(?:please|pls|kindly|can you)\s+)?(?:register\s+(?:a\s+)?(?:new\s+)?patient|new\s+patient|add\s+(?:a\s+)?(?:new\s+)?patient|create\s+patient(?:\s+record)?|patient\s+registration|new\s+registration|naya\s+patient\s+register\s+karo)\b", lower) and not re.search(r"\bregistration\s+(?:details?|date|info|card)\b", lower):
+        return "REGISTER_PATIENT", 0.94, True
+
+    # Post-model guards
+    intent = pred_intent
+    if intent == "CANCEL" and not re.search(r"\b(cancel|stop|nevermind|never mind|quit|exit|reset|abort|start over|band karo|cancel karo|chodo|rehne do|drop it|forget it|leave it)\b", lower):
+        intent = "UNKNOWN"
+    elif intent == "GREETING" and not re.search(r"\b(hi|hii|hello|helo|hey|good\s+(?:morning|afternoon|evening)|namaste)\b", lower):
+        intent = "UNKNOWN"
+    elif intent == "HELP" and not re.search(r"\b(help|helpp|menu|menue|commands?|comands?|options?|supported|what can (?:you|u) do|guide|features|kya kar sakte)\b", lower):
+        intent = "UNKNOWN"
+    elif intent == "REGISTER_PATIENT" and not re.search(r"\b(register|new|add|enroll|create|naya|registration)\b", lower):
+        intent = "SEARCH_PATIENT" if re.search(r"^(?:patient|pt)\s+", lower) else "UNKNOWN"
+    elif intent == "TODAY_APPOINTMENTS" and re.search(r"\b(past|old|previous|history)\b", lower):
+        intent = "GET_VISITS"
+    elif intent == "UNKNOWN" and re.search(r"\b(?:overview|summary|profile|details|registration\s+(?:details?|date|info))\s+(?:of|for)\s+", lower):
+        intent = "SEARCH_PATIENT"
+
+    if best_prob < 0.50:
+        return "UNKNOWN", best_prob, False
+    passed_gate = best_prob >= 0.75 and margin >= 0.25
+    if intent != "UNKNOWN" and not passed_gate:
+        return "DID_YOU_MEAN", best_prob, False
+    return intent, best_prob, passed_gate
+
+
 def run_onnx_eval():
     model_path = ARTIFACTS_DIR / "model.onnx"
     vocab_path = ARTIFACTS_DIR / "vocab.json"
@@ -164,11 +258,14 @@ def run_onnx_eval():
 
     def eval_split(name: str, rows: list):
         y_true, y_pred, max_probs = [], [], []
+        e2e_pred, e2e_probs, e2e_gated = [], [], []
         ent_tp = ent_fp = ent_fn = 0
         failures = []
 
         for r in rows:
-            enc = tokenizer.encode(r["input"])
+            masked_q = mask_name_spans_for_eval(r["text"], r["expecting"])
+            masked_input = f"context: expecting={r['expecting']}; last_patient={r['last_patient']}\nquestion: {masked_q}"
+            enc = tokenizer.encode(masked_input)
             t_ids = np.array([enc["input_ids"]], dtype=np.int64)
             t_mask = np.array([enc["attention_mask"]], dtype=np.int64)
             t_chars = np.array([enc["char_ids"]], dtype=np.int64)
@@ -178,22 +275,34 @@ def run_onnx_eval():
                 {"input_ids": t_ids, "attention_mask": t_mask, "char_ids": t_chars},
             )
             probs = softmax_2d(int_logits)[0]
-            best_idx = int(np.argmax(probs))
+            sorted_idxs = np.argsort(probs)[::-1]
+            best_idx = int(sorted_idxs[0])
+            second_idx = int(sorted_idxs[1]) if len(sorted_idxs) > 1 else best_idx
             best_prob = float(probs[best_idx])
+            second_prob = float(probs[second_idx])
             pred_intent = intents[best_idx]
 
             y_true.append(r["intent"])
             y_pred.append(pred_intent)
             max_probs.append(best_prob)
 
-            if pred_intent != r["intent"]:
+            g_intent, g_prob, g_passed = apply_e2e_guards(
+                r["text"], r["expecting"], pred_intent, best_prob, second_prob
+            )
+            e2e_pred.append(g_intent)
+            e2e_probs.append(g_prob)
+            e2e_gated.append(g_passed)
+
+            if g_intent != r["intent"]:
                 failures.append({
                     "text": r["text"],
                     "expecting": r["expecting"],
                     "last_patient": r["last_patient"],
                     "expected": r["intent"],
-                    "predicted": pred_intent,
-                    "confidence": round(best_prob, 4),
+                    "raw_predicted": pred_intent,
+                    "e2e_predicted": g_intent,
+                    "confidence": round(g_prob, 4),
+                    "margin_passed": g_passed,
                 })
 
             gold_tags = align_bio_tags(enc["q_spans"], r.get("entities", []), tag_to_id)
@@ -211,29 +320,48 @@ def run_onnx_eval():
         acc, macro_f1, cw_rate, per_class, cm = compute_metrics(
             y_true, y_pred, np.array(max_probs), intents
         )
+        e2e_acc = sum(1 for yt, yp in zip(y_true, e2e_pred) if yt == yp) / len(y_true)
+        unk_total = sum(1 for yt in y_true if yt == "UNKNOWN")
+        e2e_unk_rec = sum(1 for yt, yp in zip(y_true, e2e_pred) if yt == "UNKNOWN" and yp in ("UNKNOWN", "DID_YOU_MEAN")) / max(1, unk_total)
+
+        cw_to_unknown = sum(1 for yt, yp, p, g in zip(y_true, e2e_pred, e2e_probs, e2e_gated) if yt != yp and p >= 0.75 and g and yp == "UNKNOWN")
+        cw_to_help_greet = sum(1 for yt, yp, p, g in zip(y_true, e2e_pred, e2e_probs, e2e_gated) if yt != yp and p >= 0.75 and g and yp in ("HELP", "GREETING"))
+        cw_to_action_unsafe = sum(1 for yt, yp, p, g in zip(y_true, e2e_pred, e2e_probs, e2e_gated) if yt != yp and p >= 0.75 and g and yp not in ("UNKNOWN", "HELP", "GREETING", "DID_YOU_MEAN"))
+
+        cw_split = {
+            "to_unknown_safe": round(cw_to_unknown / len(y_true), 4),
+            "to_help_greeting_safe": round(cw_to_help_greet / len(y_true), 4),
+            "to_action_unsafe": round(cw_to_action_unsafe / len(y_true), 4),
+        }
+
         ent_prec = ent_tp / max(1, ent_tp + ent_fp)
         ent_rec = ent_tp / max(1, ent_tp + ent_fn)
         ent_f1 = (2 * ent_prec * ent_rec / (ent_prec + ent_rec)) if (ent_prec + ent_rec) > 0 else 0.0
         unknown_recall = per_class.get("UNKNOWN", {}).get("recall", 0.0)
 
         print(f"\n=== ONNX Transformer ({name}) ===")
-        print(f"Samples                 : {len(rows)}")
-        print(f"Intent Accuracy         : {acc:.4f}")
-        print(f"Macro F1                : {macro_f1:.4f}")
-        print(f"Entity F1               : {ent_f1:.4f}")
-        print(f"UNKNOWN Recall          : {unknown_recall:.4f}")
-        print(f"Confident-Wrong (>=0.75): {cw_rate:.4f}")
-        print(f"Failures                : {len(failures)}")
+        print(f"Samples                      : {len(rows)}")
+        print(f"Raw Intent Accuracy          : {acc:.4f}")
+        print(f"E2E Post-Guard Accuracy      : {e2e_acc:.4f}")
+        print(f"Macro F1                     : {macro_f1:.4f}")
+        print(f"Entity F1                    : {ent_f1:.4f}")
+        print(f"UNKNOWN Recall (Raw / E2E)   : {unknown_recall:.4f} / {e2e_unk_rec:.4f}")
+        print(f"Confident-Wrong (Raw >=0.75) : {cw_rate:.4f}")
+        print(f"E2E CW Split (Safe/Safe/UNSAFE): {cw_split}")
+        print(f"Post-Guard Failures          : {len(failures)}")
         for fl in failures[:10]:
-            print(f"  MISS ({fl['confidence']:.2f}): '{fl['text']}' [exp={fl['expecting']}] -> expected={fl['expected']} got={fl['predicted']}")
+            print(f"  MISS ({fl['confidence']:.2f}): '{fl['text']}' [exp={fl['expecting']}] -> expected={fl['expected']} got={fl['e2e_predicted']} (raw={fl['raw_predicted']})")
 
         return {
             "samples": len(rows),
             "intent_accuracy": round(acc, 4),
+            "e2e_intent_accuracy": round(e2e_acc, 4),
             "macro_f1": round(macro_f1, 4),
             "entity_f1": round(ent_f1, 4),
             "unknown_recall": round(unknown_recall, 4),
+            "e2e_unknown_recall": round(e2e_unk_rec, 4),
             "confident_wrong_rate": round(cw_rate, 4),
+            "confident_wrong_split": cw_split,
             "labels": intents,
             "per_class": per_class,
             "confusion_matrix": cm,

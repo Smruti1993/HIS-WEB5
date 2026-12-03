@@ -532,6 +532,23 @@ export async function handleChatRequest(
         rawText.match(/\b(\d{11,16})\b/) ||
         rawText.match(/(?:^|\D)(?:\+?91[\s-]?)?0?([6-9]\d{9})(?:\D|$)/);
 
+      const hasNonSlotCommandWords =
+        /\b(show|list|find|search|book|schedule|cancel|change|switch|vitals|bp|allergies|visits|complaint|slots?|help|stats|today|prescribe|dosage|safe|register)\b/i.test(
+          lower
+        );
+      const isExpectedSlotDirect =
+        (state?.expecting === 'patient' || state?.expecting === 'doctor' || state?.expecting === 'date') &&
+        !hasNonSlotCommandWords &&
+        ruleParsed.intent === 'SLOT_REPLY' &&
+        (state.expecting === 'date' || normalizedWords.length <= 4);
+
+      const isBookingCodeOverride =
+        /\b(appointments?|appts?|booking)\b/i.test(lower) &&
+        /\b(dr\.?|doctor|physician)\b/i.test(lower) &&
+        !/\b(cancel|reschedule|edit|delete|postpone|past|old|previous|history|today'?s?|todays|available|free|slots?|openings?|schedule)\b/i.test(
+          lower
+        );
+
       if (idOrMobileMatch && !state?.expecting) {
         parsed = {
           intent: 'SEARCH_PATIENT',
@@ -539,12 +556,31 @@ export async function handleChatRequest(
           confidence: 1.0,
         };
         resolvedPath = 'rule';
+      } else if (isExpectedSlotDirect) {
+        parsed = ruleParsed;
+        resolvedPath = 'rule';
+      } else if (isBookingCodeOverride) {
+        parsed =
+          ruleParsed.intent === 'BOOK_APPOINTMENT'
+            ? ruleParsed
+            : { intent: 'BOOK_APPOINTMENT', entities: ruleParsed.entities, confidence: 0.95 };
+        resolvedPath = 'rule';
       } else {
+        // Extract candidate PATIENT / DOCTOR spans first, then mask with [NAME] for name-invariant model inference
+        let textForModel = rawText;
+        const spansToMask = [ruleParsed.entities.patient, ruleParsed.entities.doctor].filter(
+          (s): s is string => Boolean(s && s.trim().length >= 2)
+        );
+        for (const sp of spansToMask) {
+          const escaped = sp.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          textForModel = textForModel.replace(new RegExp(`\\b${escaped}\\b`, 'gi'), '[NAME]');
+        }
+
         const onnxPred = await predictWithOnnx(
-        rawText,
-        state?.expecting || 'none',
-        state?.lastPatientName || 'none'
-      );
+          textForModel,
+          state?.expecting || 'none',
+          state?.lastPatientName || 'none'
+        );
 
       if (!onnxPred || onnxPred.confidence < CONF_MED) {
         // Below 0.50 (or model unavailable): fall back to ruleEngine
@@ -593,11 +629,27 @@ export async function handleChatRequest(
           if (wordCount > 4 || hasCommandWords) slotValid = false;
         } else if (modelIntent === 'CHANGE_DETAIL') {
           if (!/\b(change|switch|different|edit|update|another)\b/i.test(lower)) slotValid = false;
-        } else if (modelIntent === 'HELP' || modelIntent === 'CANCEL') {
-          if (ruleParsed.intent !== 'UNKNOWN' && ruleParsed.intent !== modelIntent) {
+        } else if (modelIntent === 'CANCEL') {
+          const hasCancelWord = /\b(cancel|stop|nevermind|never mind|quit|exit|reset|abort|start over|band karo|cancel karo|chodo|rehne do|drop it|forget it|leave it)\b/i.test(lower);
+          if (!hasCancelWord || (ruleParsed.intent !== 'UNKNOWN' && ruleParsed.intent !== 'CANCEL')) {
             slotValid = false;
           }
-        } else if (modelIntent === 'UNKNOWN' && ruleParsed.intent === 'SEARCH_PATIENT') {
+        } else if (modelIntent === 'GREETING') {
+          const hasGreetingWord = /\b(hi|hii|hello|helo|hey|good\s+(?:morning|afternoon|evening)|namaste)\b/i.test(lower);
+          if (!hasGreetingWord) slotValid = false;
+        } else if (modelIntent === 'HELP') {
+          const hasHelpWord = /\b(help|helpp|menu|menue|commands?|comands?|options?|supported|what can you do|guide|features|kya kar sakte)\b/i.test(lower);
+          if (!hasHelpWord || (ruleParsed.intent !== 'UNKNOWN' && ruleParsed.intent !== 'HELP')) {
+            slotValid = false;
+          }
+        } else if (modelIntent === 'REGISTER_PATIENT') {
+          const hasRegWord = /\b(register|new|add|enroll|create|naya|registration)\b/i.test(lower);
+          if (!hasRegWord) slotValid = false;
+        } else if (modelIntent === 'BOOK_APPOINTMENT' && (ruleParsed.intent === 'TODAY_APPOINTMENTS' || ruleParsed.intent === 'AVAILABLE_SLOTS')) {
+          slotValid = false;
+        } else if (modelIntent === 'TODAY_APPOINTMENTS' && ruleParsed.intent === 'AVAILABLE_SLOTS') {
+          slotValid = false;
+        } else if (modelIntent === 'UNKNOWN' && ruleParsed.intent !== 'UNKNOWN') {
           slotValid = false;
         }
 
@@ -618,7 +670,10 @@ export async function handleChatRequest(
             modelIntent !== 'UNKNOWN' &&
             (onnxPred.confidence < CONF_HIGH || onnxPred.margin < MARGIN_MIN);
 
-          if (needsClarification) {
+          if (needsClarification && ruleParsed.intent === modelIntent && ruleParsed.confidence >= 0.9) {
+            parsed = { ...ruleParsed, entities: mergedEntities };
+            resolvedPath = 'rule';
+          } else if (needsClarification) {
             const buttons: ChatButton[] = [];
             const b1 = buildDidYouMeanButton(modelIntent, mergedEntities);
             if (b1) buttons.push(b1);

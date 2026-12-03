@@ -183,7 +183,8 @@ export function parseText(rawText: string, context?: DialogueState | null): Pars
       !isLikelyNewFullCommand(lower) &&
       text.split(/\s+/).length <= 4
     ) {
-      const cleaned = cleanNameSpan(text.replace(/^(dr\.?\s+)/i, ''));
+      const stripPrefix = context.expecting === 'doctor' ? /^(?:with\s+)?(?:dr\.?|doctor)\s+/i : /^(?:for\s+)?(?:patient|pt)\s+/i;
+      const cleaned = cleanNameSpan(text.replace(stripPrefix, ''));
       if (cleaned.length >= 2) {
         return {
           intent: 'SLOT_REPLY',
@@ -201,27 +202,45 @@ export function parseText(rawText: string, context?: DialogueState | null): Pars
   const inlineDate = parseDateIST(lower) || undefined;
   const inlineTime = parseTime24(lower) || undefined;
 
-  // 3. Book appointment: "book appointment for today for doctor sm"
-  if (/\b(book|schedule|make|fix)\b.*\b(appointment|appt|slot|visit)\b/.test(lower)) {
+  // 3. Today's schedule / Doctor schedule (must run before general BOOK_APPOINTMENT so "schedule" is disambiguated)
+  if (/\b(today'?s?|todays|today)\s+(appointments?|appts?|schedule)\b|\bhow many appointments\b/.test(lower)) {
+    return { intent: 'TODAY_APPOINTMENTS', entities: { date: inlineDate }, confidence: 0.95 };
+  }
+
+  if (/\b(?:dr\.?|doctor|physician)\s+[a-z0-9.\s]+?\s+schedule\b|\bschedule\s+(?:of|for)\s+(?:dr\.?|doctor|physician)\s+[a-z0-9.\s]+/i.test(lower)) {
+    const docMatch =
+      lower.match(/\b(?:dr\.?|doctor|physician)\s+([a-z0-9.\s]+?)\s+schedule\b/i) ||
+      lower.match(/\bschedule\s+(?:of|for)\s+(?:dr\.?|doctor|physician)\s+([a-z0-9.\s]+?)(?:\s+(?:on|for|today|tomorrow|tmrw)\b|$)/i);
+    const entities: ParsedEntities = { ...(inlineDate ? { date: inlineDate } : {}) };
+    if (docMatch?.[1]) {
+      const d = cleanNameSpan(docMatch[1]);
+      if (d.length >= 2) entities.doctor = d;
+    }
+    return { intent: 'AVAILABLE_SLOTS', entities, confidence: 0.94 };
+  }
+
+  // 4. Book appointment: explicit booking verbs, or verbless "appointment with dr X" / "appt patient dr X date"
+  const hasBookingVerb = /\b(book|schedule|set\s*up|reserve|arrange|fix|create|make|get\s+me)\b.*\b(appointment|appt|slot|visit|booking)\b/i.test(lower);
+  const hasVerblessBooking =
+    /\b(appointments?|appts?|booking)\b/i.test(lower) &&
+    /\b(dr\.?|doctor|physician)\b/i.test(lower) &&
+    !/\b(cancel|reschedule|edit|delete|postpone|past|old|previous|history|today'?s?|todays)\b/i.test(lower);
+
+  if (hasBookingVerb || hasVerblessBooking) {
     const entities: ParsedEntities = { date: inlineDate, time: inlineTime };
-    const docMatch = lower.match(/\b(?:with|for)?\s*(?:dr\.?|doctor)\s+([a-z0-9.\s]+?)(?:\s+(?:on|at|for|today|tomorrow|tmrw)\b|$)/i);
+    const docMatch = lower.match(/\b(?:with|for)?\s*(?:dr\.?|doctor|physician)\s+([a-z0-9.\s]+?)(?:\s+(?:on|at|for|today|tomorrow|tmrw)\b|$)/i);
     if (docMatch?.[1]) {
       const d = cleanNameSpan(docMatch[1]);
       if (d.length >= 2) entities.doctor = d;
     }
     const patMatch =
-      lower.match(/\b(?:patient)\s+([a-z0-9.\s]+?)(?:\s+(?:with|for|on|at|today|tomorrow|tmrw|dr|doctor)\b|$)/i) ||
-      lower.match(/\bfor\s+(?!today\b|tomorrow\b|tmrw\b|dr\b|doctor\b)([a-z][a-z0-9.\s]{1,40})$/i);
+      lower.match(/\b(?:patient)\s+([a-z0-9.\s]+?)(?:\s+(?:with|for|on|at|today|tomorrow|tmrw|dr|doctor|physician)\b|$)/i) ||
+      lower.match(/\bfor\s+(?!today\b|tomorrow\b|tmrw\b|dr\b|doctor\b|physician\b)([a-z][a-z0-9.\s]{1,40})$/i);
     if (patMatch?.[1]) {
       const p = cleanNameSpan(patMatch[1]);
       if (p.length >= 2) entities.patient = p;
     }
     return { intent: 'BOOK_APPOINTMENT', entities, confidence: 0.92 };
-  }
-
-  // 4. Today appointments & Dashboard stats
-  if (/\b(today'?s?|today)\s+(appointments?|appts?|schedule)\b|\bhow many appointments\b/.test(lower)) {
-    return { intent: 'TODAY_APPOINTMENTS', entities: { date: inlineDate }, confidence: 0.95 };
   }
 
   if (/\b(dashboard|stats|statistics|summary|overview|how many patients)\b/.test(lower) && !/\b(?:patient|pt)\s+[a-z]{2,}/.test(lower)) {
@@ -277,17 +296,17 @@ export function parseText(rawText: string, context?: DialogueState | null): Pars
     return cleaned.length >= 2 ? cleaned : undefined;
   };
 
-  if (/\b(vitals?|bp|blood pressure|spo2|pulse|temperature)\b/.test(lower)) {
+  if (/\b(vitals?|vitlas|vitasl|bp|blood pressure|spo2|pulse|temperature)\b/.test(lower)) {
     const patient = extractTargetName(/\b(?:of|for|patient)\s+([a-z0-9.\s]+)$/i);
     return { intent: 'GET_VITALS', entities: patient ? { patient } : {}, confidence: 0.92 };
   }
 
-  if (/\b(allergies?|allergy|allergic)\b/.test(lower)) {
+  if (/\b(allergies?|allergy|allergic|alergies?|alergy|allrgies)\b/.test(lower)) {
     const patient = extractTargetName(/\b(?:of|for|patient)\s+([a-z0-9.\s]+)$/i);
     return { intent: 'GET_ALLERGIES', entities: patient ? { patient } : {}, confidence: 0.92 };
   }
 
-  if (/\b(chief\s+complaint|complaint|symptoms?)\b/.test(lower)) {
+  if (/\b(chief\s+complaint|cheif\s+complaint|complaint|complait|symptoms?|symtoms?)\b/.test(lower)) {
     const patient = extractTargetName(/\b(?:of|for|patient)\s+([a-z0-9.\s]+)$/i);
     return {
       intent: 'GET_CHIEF_COMPLAINT',
@@ -296,7 +315,7 @@ export function parseText(rawText: string, context?: DialogueState | null): Pars
     };
   }
 
-  if (/\b(visits?|visit history|appointments?|appts?)\b/.test(lower)) {
+  if (/\b(visits?|vistis|visist|visit history|appointments?|appts?)\b/.test(lower)) {
     const patient = extractTargetName(/\b(?:of|for|patient)\s+([a-z0-9.\s]+)$/i);
     return { intent: 'GET_VISITS', entities: patient ? { patient } : {}, confidence: 0.9 };
   }
@@ -326,7 +345,7 @@ export function parseText(rawText: string, context?: DialogueState | null): Pars
     .replace(/[?.!]+$/g, '')
     .trim();
   const searchMatch = strippedForSearch.match(
-    /^(?:(?:overview|summary|profile|details|registration\s+(?:details?|date|info))\s+(?:of|for)\s+(?:(?:patient|pt)\s+)?|(?:search|find|locate|get|look\s*up)\s+(?:patient|pt)\s+|(?:patient|pt|search|find|locate|lookup)\s+)(.+)$/i
+    /^(?:(?:overview|ovreview|summary|profile|details|registration\s+(?:details?|date|info))\s+(?:of|for)\s+(?:(?:patient|pt)\s+)?|(?:search|find|locate|loacte|get|look\s*up)\s+(?:patient|pt)\s+|(?:patient|pt|search|find|locate|loacte|lookup)\s+)(.+)$/i
   );
   if (searchMatch?.[1]) {
     const patient = cleanNameSpan(searchMatch[1]);

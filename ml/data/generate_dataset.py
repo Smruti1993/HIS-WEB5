@@ -109,6 +109,53 @@ def load_json(path: Path):
         return json.load(f)
 
 
+def mask_name_spans(text: str, entities: list):
+    """Replace PATIENT and DOCTOR spans in text with [NAME] and adjust remaining entity offsets."""
+    name_ents = sorted(
+        [e for e in entities if e["label"] in ("PATIENT", "DOCTOR")],
+        key=lambda x: x["start"],
+    )
+    if not name_ents:
+        return text, entities
+
+    out_parts = []
+    shift = 0
+    cursor = 0
+    new_entities = []
+    # Map old span start -> new span start/end
+    old_to_new = {}
+    for e in entities:
+        old_to_new[(e["start"], e["end"], e["label"])] = dict(e)
+
+    for ne in name_ents:
+        s, e = ne["start"], ne["end"]
+        if s < cursor:
+            continue
+        out_parts.append(text[cursor:s])
+        new_s = len("".join(out_parts))
+        out_parts.append("[NAME]")
+        new_e = new_s + len("[NAME]")
+        delta = len("[NAME]") - (e - s)
+        old_to_new[(s, e, ne["label"])] = {
+            "label": ne["label"],
+            "text": "[NAME]",
+            "start": new_s,
+            "end": new_e,
+        }
+        # Adjust non-name entities after this span
+        for k, ent_obj in old_to_new.items():
+            if k[2] not in ("PATIENT", "DOCTOR") and k[0] >= e:
+                ent_obj["start"] += delta
+                ent_obj["end"] += delta
+        shift += delta
+        cursor = e
+
+    out_parts.append(text[cursor:])
+    masked_text = "".join(out_parts)
+    new_entities = sorted(old_to_new.values(), key=lambda x: x["start"])
+    return masked_text, new_entities
+
+
 def format_model_input(text: str, expecting: str = "none", last_patient: str = "none") -> str:
     return f"context: expecting={expecting}; last_patient={last_patient}\nquestion: {text}"
 
@@ -416,6 +463,12 @@ def build_all(preview_only: bool = False, print_100: bool = False):
             ex = fill_template(tpl, pool, departments, use_test_pool=False, synonyms=synonyms, expecting=expecting, last_patient=lp, intent=intent)
             row = {**ex, "intent": intent}
             if is_valid_row(row):
+                row["_raw_key"] = row["text"].strip().lower()
+                if random.random() < 0.75:
+                    m_text, m_ents = mask_name_spans(row["text"], row["entities"])
+                    row["text"] = m_text
+                    row["entities"] = m_ents
+                    row["input"] = format_model_input(m_text, expecting=row["expecting"], last_patient=row["last_patient"])
                 train_rows.append(row)
 
         for idx in range(n_val):
@@ -425,6 +478,12 @@ def build_all(preview_only: bool = False, print_100: bool = False):
             ex = fill_template(tpl, pool, departments, use_test_pool=False, synonyms=synonyms, expecting=expecting, last_patient=lp, intent=intent)
             row = {**ex, "intent": intent}
             if is_valid_row(row):
+                row["_raw_key"] = row["text"].strip().lower()
+                if random.random() < 0.75:
+                    m_text, m_ents = mask_name_spans(row["text"], row["entities"])
+                    row["text"] = m_text
+                    row["entities"] = m_ents
+                    row["input"] = format_model_input(m_text, expecting=row["expecting"], last_patient=row["last_patient"])
                 val_rows.append(row)
 
         for idx in range(n_test):
@@ -459,7 +518,8 @@ def build_all(preview_only: bool = False, print_100: bool = False):
         by_key = {}
         conflicted_keys = set()
         for r in rows:
-            key = (r["text"].strip().lower(), r["expecting"], r["last_patient"].strip().lower())
+            raw_k = r.pop("_raw_key", None) or r["text"].strip().lower()
+            key = (raw_k, r["expecting"], r["last_patient"].strip().lower())
             if key in conflicted_keys:
                 continue
             if key in by_key:

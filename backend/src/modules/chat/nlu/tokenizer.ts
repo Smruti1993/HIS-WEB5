@@ -12,6 +12,7 @@ export const CHAR_SLOTS = 4;
 export const PAD_TOKEN = '[PAD]';
 export const UNK_TOKEN = '[UNK]';
 export const CLS_TOKEN = '[CLS]';
+export const NAME_TOKEN = '[name]';
 
 /**
  * Deterministic 32-bit FNV-1a hash over UTF-8 bytes.
@@ -76,7 +77,7 @@ export function tokenizeWithSpans(inputStr: string): {
     qSpans.push(null);
   }
 
-  const tokenRegex = /[a-z0-9]+|[^\s\w]/g;
+  const tokenRegex = /\[name\]|[a-z0-9]+|[^\s\w]/g;
   let m: RegExpExecArray | null;
   while ((m = tokenRegex.exec(qPart)) !== null) {
     tokens.push(m[0]);
@@ -94,6 +95,7 @@ export function charNgramsForToken(tok: string): number[] {
     tok === PAD_TOKEN ||
     tok === UNK_TOKEN ||
     tok === CLS_TOKEN ||
+    tok === NAME_TOKEN ||
     tok.startsWith('ctx_')
   ) {
     return new Array(CHAR_SLOTS).fill(0);

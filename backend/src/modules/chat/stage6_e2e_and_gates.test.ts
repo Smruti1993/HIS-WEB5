@@ -575,6 +575,15 @@ async function main() {
       { role: admin, text: 'dob 1996-02-07 sm rr', expect: /SM RR/i },
       { role: admin, text: 'reschedule sm rr appointment', expect: /not supported/i },
       { role: admin, text: 'postpone appointment of sm rr', expect: /not supported/i },
+      { role: admin, text: 'todays schedule', expect: /appointments/i },
+      { role: admin, text: 'dr sm2 schedule', expect: /slots|SM2/i },
+      { role: admin, text: 'appointment with dr sm2 tomorrow', expect: /SM2|patient/i },
+      { role: admin, text: 'get me an appointment with dr sm2 tomorrow', expect: /SM2|patient/i },
+      { role: admin, text: 'set up appointment with dr sm2 tomorrow', expect: /SM2|patient/i },
+      { role: admin, text: 'vitlas of Pranav Narang', expect: /Pranav Narang|No patients/i },
+      { role: admin, text: 'alergies for Ritika Dutta', expect: /Ritika Dutta|No patients/i },
+      { role: admin, text: 'vistis of Imran Jackson', expect: /Imran Jackson|No patients/i },
+      { role: admin, text: 'loacte pt Olivia', expect: /Olivia|No patients/i },
     ];
     // Run scripted queries across 3 passes with button checks to exceed 80 scripted E2E conversations
     for (let idx = 0; idx < scriptedQueries.length; idx++) {
