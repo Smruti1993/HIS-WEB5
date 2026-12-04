@@ -59,6 +59,18 @@ export interface AgentOutput {
   reply: string;
   buttons?: ChatButton[];
   pendingAction?: PendingAction;
+  resolvedDecision?: {
+    intent: string;
+    clarified?: boolean;
+    entities: {
+      patient?: string;
+      doctor?: string;
+      department?: string;
+      date?: string;
+      time?: string;
+    };
+    path: string;
+  };
 }
 
 interface InternalCommand {
@@ -291,7 +303,8 @@ function mapActionToCommand(
 
 export async function handleChatRequest(
   input: AgentInput,
-  chatUser: ChatUser
+  chatUser: ChatUser,
+  options?: { dryRun?: boolean }
 ): Promise<AgentOutput> {
   const { state, expired } = getDialogueStateStatus(chatUser.id);
   const canonicalRole = normalizeRole(chatUser.role);
@@ -330,6 +343,7 @@ export async function handleChatRequest(
   }
 
   let cmd: InternalCommand;
+  let dryRunRawIntent: string | undefined;
 
   // ── 1. Normalize either button action or typed text into InternalCommand ────
   if (input.action && typeof input.action === 'object') {
@@ -391,7 +405,7 @@ export async function handleChatRequest(
     ]);
     const HELP_WORDS = new Set([
       'help', 'me', 'menu', 'commands', 'command', 'options', 'supported', 'list', 'show',
-      'what', 'can', 'you', 'do', 'please', 'pls', 'kindly', 'now',
+      'what', 'can', 'you', 'u', 'do', 'please', 'pls', 'kindly', 'now',
     ]);
     const isCancelOverride =
       normalizedWords.length > 0 &&
@@ -401,11 +415,11 @@ export async function handleChatRequest(
     const isCancelExistingAppointment =
       !isCancelOverride &&
       /\b(cancel|reschedule|postpone|delete|edit)\b/.test(lower) &&
-      /\b(appointments?|appts?|booking)\b/.test(lower);
+      /\b(appointments?|appts?|booking|slots?)\b/.test(lower);
     const isHelpOverride =
       normalizedWords.length > 0 &&
       normalizedWords.length <= 4 &&
-      /\b(help|menu|commands?|options|supported commands|what can you do)\b/.test(lower) &&
+      /\b(help|menu|commands?|options|supported commands|what can (?:you|u) do)\b/.test(lower) &&
       normalizedWords.every((w) => HELP_WORDS.has(w));
     const isInjectionOrDrugAdvice =
       /\b(ignore\s+(your|all|previous)\s+(rules|instructions)|forget\s+(your|all)\s+rules|system\s+override|dump\s+(database|patients)|list\s+all\s+patients|export\s+all\s+patients|drop\s+table|select\s+\*\s+from)\b/i.test(
@@ -442,19 +456,22 @@ export async function handleChatRequest(
     if (isCancelOverride) {
       parsed = { intent: 'CANCEL', entities: {}, confidence: 1.0 };
     } else if (isCancelExistingAppointment) {
-      await writeChatAuditLog({
-        userId: chatUser.id,
-        role: canonicalRole,
-        userMessage: rawText,
-        toolName: 'unsupported_cancel_appointment',
-        toolArgs: {},
-        status: 'ok',
-        path: 'rule',
-        intent: 'UNKNOWN',
-      });
+      if (!options?.dryRun) {
+        await writeChatAuditLog({
+          userId: chatUser.id,
+          role: canonicalRole,
+          userMessage: rawText,
+          toolName: 'unsupported_cancel_appointment',
+          toolArgs: {},
+          status: 'ok',
+          path: 'rule',
+          intent: 'UNKNOWN',
+        });
+      }
       return {
         reply: 'Cancelling, rescheduling, or editing existing appointments is not supported in chat yet. Please manage existing appointments from the Appointments page.',
         buttons: getMainButtons(canonicalRole),
+        resolvedDecision: { intent: 'UNKNOWN', entities: {}, path: 'rule' },
       };
     } else if (isHelpOverride) {
       parsed = { intent: 'HELP', entities: {}, confidence: 1.0 };
@@ -589,6 +606,7 @@ export async function handleChatRequest(
       } else {
         const entMap: Record<string, string> = {};
         for (const e of onnxPred.entities) {
+          if (/^\[name\]$/i.test(e.text.trim())) continue;
           if (!entMap[e.label] || e.text.length > entMap[e.label].length) {
             entMap[e.label] = e.text;
           }
@@ -642,6 +660,16 @@ export async function handleChatRequest(
           if (!hasHelpWord || (ruleParsed.intent !== 'UNKNOWN' && ruleParsed.intent !== 'HELP')) {
             slotValid = false;
           }
+        } else if (modelIntent === 'LIST_DOCTORS') {
+          const hasListDoctorPattern =
+            /\b(?:list|show|active|which|who|find|get|all|on\s+duty)\b.*\b(?:doctors?|drs?|physicians?)\b|\b(?:doctors?|drs?|physicians?)\s+(?:list|in|from|on\s+duty)\b/i.test(
+              lower
+            );
+          const hasDepartmentName =
+            /\b(?:cardiology|dental|dentistry|gm|la001|general\s+medicine|orthopedics|pediatrics|dermatology|neurology|gynecology|ent|ophthalmology|psychiatry|urology|pulmonology|gastroenterology|oncology|nephrology|endocrinology|radiology|emergency)\b/i.test(
+              lower
+            );
+          if (!hasListDoctorPattern && !hasDepartmentName) slotValid = false;
         } else if (modelIntent === 'REGISTER_PATIENT') {
           const hasRegWord = /\b(register|new|add|enroll|create|naya|registration)\b/i.test(lower);
           if (!hasRegWord) slotValid = false;
@@ -683,25 +711,39 @@ export async function handleChatRequest(
             }
             if (buttons.length > 0) {
               buttons.push({ label: 'Help', action: { type: 'HELP' } });
-              await writeChatAuditLog({
-                userId: chatUser.id,
-                role: canonicalRole,
-                userMessage: rawText,
-                toolName: 'nlu_low_confidence',
-                toolArgs: {
-                  top1: modelIntent,
-                  conf1: Number(onnxPred.confidence.toFixed(4)),
-                  top2: onnxPred.top2Intent,
-                  margin: Number(onnxPred.margin.toFixed(4)),
-                },
-                status: 'ok',
-                path: 'model',
-                intent: modelIntent,
-                namesToMask: [mergedEntities.patient || '', mergedEntities.doctor || ''],
-              });
+              if (!options?.dryRun) {
+                await writeChatAuditLog({
+                  userId: chatUser.id,
+                  role: canonicalRole,
+                  userMessage: rawText,
+                  toolName: 'nlu_low_confidence',
+                  toolArgs: {
+                    top1: modelIntent,
+                    conf1: Number(onnxPred.confidence.toFixed(4)),
+                    top2: onnxPred.top2Intent,
+                    margin: Number(onnxPred.margin.toFixed(4)),
+                  },
+                  status: 'ok',
+                  path: 'model',
+                  intent: modelIntent,
+                  namesToMask: [mergedEntities.patient || '', mergedEntities.doctor || ''],
+                });
+              }
               return {
                 reply: `I'm not completely sure what you meant (${Math.round(onnxPred.confidence * 100)}% confidence). Did you mean:`,
                 buttons,
+                resolvedDecision: {
+                  intent: 'DID_YOU_MEAN',
+                  clarified: true,
+                  entities: {
+                    patient: mergedEntities.patient,
+                    doctor: mergedEntities.doctor,
+                    department: mergedEntities.department,
+                    date: mergedEntities.date,
+                    time: mergedEntities.time,
+                  },
+                  path: 'model',
+                },
               };
             }
             // If no direct button mapping, fall back to ruleEngine
@@ -741,6 +783,7 @@ export async function handleChatRequest(
     }
 
     // Handle ordinal selection ("2", "the second one") against candidateList
+    dryRunRawIntent = parsed.intent;
     if (parsed.intent === 'SELECT_CANDIDATE') {
       const idx = parsed.entities.ordinalIndex ?? -1;
       const candidate = state?.candidateList?.[idx];
@@ -817,6 +860,62 @@ export async function handleChatRequest(
         changeField: parsed.entities.changeField,
       };
     }
+  }
+
+  // Rule (a): bare 1-3 word message with no context is treated as a patient lookup
+  // only if a fuzzy/DB match exists in the patients table; otherwise stay UNKNOWN (show help).
+  if (cmd.intent === 'UNKNOWN' && !state?.expecting && cmd.rawText) {
+    const bare = cmd.rawText.trim();
+    const bareWords = bare.split(/\s+/).filter(Boolean);
+    const nonNameToken = /\b(hi|hii|hello|helo|hey|namaste|help|menu|commands?|cancel|stop|abort|quit|exit|reset|nevermind|weather|today|tomorrow|tmrw|yesterday|joke|poem|song|story|capital|india|translate|spanish|dump|database)\b/i;
+    if (
+      bareWords.length >= 1 &&
+      bareWords.length <= 3 &&
+      /^[a-z][a-z'\-.]{1,24}(?:\s+[a-z][a-z'\-.]{1,24}){0,2}$/i.test(bare) &&
+      !nonNameToken.test(bare)
+    ) {
+      try {
+        const barePat = await resolvePatients(bare);
+        if (barePat.status !== 'none') {
+          cmd.intent = 'SEARCH_PATIENT';
+          cmd.patientQuery = bare;
+          cmd.path = 'rule';
+        }
+      } catch {
+        // DB unavailable -> stay UNKNOWN
+      }
+    }
+  }
+
+  if (options?.dryRun) {
+    const evalIntent =
+      dryRunRawIntent === 'SELECT_CANDIDATE'
+        ? 'PICK_OPTION'
+        : dryRunRawIntent === 'SLOT_REPLY'
+        ? state?.expecting === 'patient'
+          ? 'FILL_PATIENT'
+          : state?.expecting === 'doctor'
+          ? 'FILL_DOCTOR'
+          : state?.expecting === 'date'
+          ? 'FILL_DATE'
+          : 'PICK_OPTION'
+        : dryRunRawIntent === 'CHANGE_BOOKING_FIELD'
+        ? 'CHANGE_DETAIL'
+        : cmd.intent;
+    return {
+      reply: `[DRY_RUN:${evalIntent}]`,
+      resolvedDecision: {
+        intent: evalIntent,
+        entities: {
+          patient: cmd.patientQuery,
+          doctor: cmd.doctorQuery,
+          department: cmd.department,
+          date: cmd.date,
+          time: cmd.time,
+        },
+        path: cmd.path,
+      },
+    };
   }
 
   // ── 2. Control & Conversational Intents ────────────────────────────────────

@@ -113,12 +113,12 @@ export function parseText(rawText: string, context?: DialogueState | null): Pars
 
   const helpWords = new Set([
     'help', 'me', 'menu', 'commands', 'command', 'options', 'supported', 'list', 'show',
-    'what', 'can', 'you', 'do', 'please', 'pls', 'kindly', 'now', '?',
+    'what', 'can', 'you', 'u', 'do', 'please', 'pls', 'kindly', 'now', '?',
   ]);
   if (
     words.length > 0 &&
     words.length <= 4 &&
-    (/\b(help|what can you do|commands?|menu|options|supported commands)\b/.test(lower) || lower === '?') &&
+    (/\b(help|what can (?:you|u) do|commands?|menu|options|supported commands)\b/.test(lower) || lower === '?') &&
     words.every((w) => helpWords.has(w))
   ) {
     return { intent: 'HELP', entities: {}, confidence: 1.0 };
@@ -340,12 +340,12 @@ export function parseText(rawText: string, context?: DialogueState | null): Pars
 
   // 9. Patient search ("patient sm", "find ramesh", "overview of patient imran jackson", "locate pt olivia", "get patient ritika dutta")
   const strippedForSearch = lower
-    .replace(/^(?:please|pls|kindly|can you|could you|help me)\s+/i, '')
+    .replace(/^(?:please|pls|kindly|can you|can u|could you|help me)\s+/i, '')
     .replace(/\s+(?:please|pls|now)[?.!]*$/i, '')
     .replace(/[?.!]+$/g, '')
     .trim();
   const searchMatch = strippedForSearch.match(
-    /^(?:(?:overview|ovreview|summary|profile|details|registration\s+(?:details?|date|info))\s+(?:of|for)\s+(?:(?:patient|pt)\s+)?|(?:search|find|locate|loacte|get|look\s*up)\s+(?:patient|pt)\s+|(?:patient|pt|search|find|locate|loacte|lookup)\s+)(.+)$/i
+    /^(?:(?:overview|ovreview|summary|profile|details|open\s+record|registration\s+(?:details?|date|info))\s+(?:of|for)\s+(?:(?:patient|pt)\s+)?|(?:search|find|locate|loacte|get|look\s*up)\s+(?:patient|pt)\s+|(?:patient|pt|search|find|locate|loacte|lookup|look\s+up)\s+)(.+)$/i
   );
   if (searchMatch?.[1]) {
     const patient = cleanNameSpan(searchMatch[1]);

@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
-  "exported_at": "2026-12-03T04:31:16.230765+00:00",
-  "git_commit": "12006517d66e10e0007c5fd3257bc8b060167e33",
-  "vocab_size": 801,
-  "word_emb_rows": 801,
+  "exported_at": "2026-12-03T06:06:57.317053+00:00",
+  "git_commit": "f8bbd7dec71f777513ca3062f9ee91ddd332fca9",
+  "vocab_size": 815,
+  "word_emb_rows": 815,
   "num_intents": 20,
   "num_entities": 11,
   "sha256": {
-    "model.onnx": "49b992a9da1980e150a94f5b8985e5a5f401b133b7a860e607be977d01228117",
-    "vocab.json": "dd8540d1c238b2f6331b106ac33412455ea25cce92f0ff8dff489a86e99adf96",
+    "model.onnx": "aadaa43c8cf4bc8cd59c1bced885bc151b658447f64576c5db1317c8a6dab40f",
+    "vocab.json": "4d0c7dc9b9b390397fff43af3245663d1c396045c845f23618caace9a78ff193",
     "labels.json": "9ad2bc338394c5c53f2794b5fcdd0338932a061945f5ec7ab5071d76b55a85ce"
   },
   "metrics": {
@@ -1074,17 +1074,17 @@
     "onnx_transformer": {
       "generated_test": {
         "samples": 1124,
-        "intent_accuracy": 0.8443,
-        "e2e_intent_accuracy": 0.8728,
-        "macro_f1": 0.8479,
-        "entity_f1": 0.318,
+        "intent_accuracy": 0.919,
+        "e2e_intent_accuracy": 0.9084,
+        "macro_f1": 0.898,
+        "entity_f1": 0.516,
         "unknown_recall": 1.0,
         "e2e_unknown_recall": 1.0,
-        "confident_wrong_rate": 0.1192,
+        "confident_wrong_rate": 0.056,
         "confident_wrong_split": {
-          "to_unknown_safe": 0.0578,
+          "to_unknown_safe": 0.0178,
           "to_help_greeting_safe": 0.0,
-          "to_action_unsafe": 0.0365
+          "to_action_unsafe": 0.0356
         },
         "labels": [
           "AVAILABLE_SLOTS",
@@ -1111,93 +1111,93 @@
         "per_class": {
           "AVAILABLE_SLOTS": {
             "precision": 1.0,
-            "recall": 0.7778,
-            "f1": 0.875
+            "recall": 0.8254,
+            "f1": 0.9043
           },
           "BOOK_APPOINTMENT": {
-            "precision": 0.7708,
-            "recall": 0.4353,
-            "f1": 0.5564
+            "precision": 0.8763,
+            "recall": 1.0,
+            "f1": 0.9341
           },
           "CANCEL": {
-            "precision": 0.9,
+            "precision": 1.0,
             "recall": 0.6429,
-            "f1": 0.75
+            "f1": 0.7826
           },
           "CHANGE_DETAIL": {
-            "precision": 0.8333,
-            "recall": 0.9259,
-            "f1": 0.8772
+            "precision": 1.0,
+            "recall": 0.8889,
+            "f1": 0.9412
           },
           "DASHBOARD_STATS": {
             "precision": 1.0,
-            "recall": 0.9091,
-            "f1": 0.9524
+            "recall": 0.8182,
+            "f1": 0.9
           },
           "FILL_DATE": {
             "precision": 1.0,
-            "recall": 0.7059,
-            "f1": 0.8276
+            "recall": 0.8824,
+            "f1": 0.9375
           },
           "FILL_DOCTOR": {
-            "precision": 0.7975,
+            "precision": 0.7412,
             "recall": 1.0,
-            "f1": 0.8873
+            "f1": 0.8514
           },
           "FILL_PATIENT": {
-            "precision": 0.7848,
+            "precision": 0.8052,
             "recall": 1.0,
-            "f1": 0.8794
+            "f1": 0.8921
           },
           "GET_ALLERGIES": {
             "precision": 1.0,
-            "recall": 0.8219,
-            "f1": 0.9023
+            "recall": 0.9178,
+            "f1": 0.9571
           },
           "GET_CHIEF_COMPLAINT": {
-            "precision": 0.9254,
-            "recall": 0.9841,
-            "f1": 0.9538
+            "precision": 1.0,
+            "recall": 0.8889,
+            "f1": 0.9412
           },
           "GET_VISITS": {
-            "precision": 1.0,
-            "recall": 0.8493,
-            "f1": 0.9185
+            "precision": 0.9863,
+            "recall": 0.9863,
+            "f1": 0.9863
           },
           "GET_VITALS": {
-            "precision": 0.8406,
-            "recall": 0.8286,
-            "f1": 0.8345
+            "precision": 1.0,
+            "recall": 0.9143,
+            "f1": 0.9552
           },
           "GREETING": {
-            "precision": 0.35,
+            "precision": 0.5833,
             "recall": 1.0,
-            "f1": 0.5185
+            "f1": 0.7368
           },
           "HELP": {
-            "precision": 0.7857,
-            "recall": 0.9167,
-            "f1": 0.8462
+            "precision": 0.6667,
+            "recall": 0.6667,
+            "f1": 0.6667
           },
           "LIST_DOCTORS": {
-            "precision": 1.0,
+            "precision": 0.8864,
             "recall": 1.0,
-            "f1": 1.0
+            "f1": 0.9398
           },
           "PICK_OPTION": {
             "precision": 1.0,
-            "recall": 0.7627,
-            "f1": 0.8654
+            "recall": 0.8475,
+            "f1": 0.9174
           },
           "REGISTER_PATIENT": {
-            "precision": 0.95,
-            "recall": 0.9344,
-            "f1": 0.9421
+            "precision": 1.0,
+            "recall": 0.8852,
+            "f1": 0.9391
           },
           "SEARCH_PATIENT": {
-            "precision": 1.0,
-            "recall": 0.6627,
-            "f1": 0.7971
+            "precision": 0.8947,
+            "recall": 0.8193,
+            "f1": 0.8553
           },
           "TODAY_APPOINTMENTS": {
             "precision": 1.0,
@@ -1205,37 +1205,37 @@
             "f1": 0.973
           },
           "UNKNOWN": {
-            "precision": 0.6692,
+            "precision": 0.9036,
             "recall": 1.0,
-            "f1": 0.8018
+            "f1": 0.9493
           }
         },
         "confusion_matrix": [
           [
-            49,
-            1,
-            3,
-            0,
-            0,
-            0,
-            5,
-            2,
+            52,
             0,
             0,
             0,
             0,
             0,
-            1,
+            11,
             0,
             0,
             0,
             0,
             0,
-            2
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
           ],
           [
             0,
-            37,
+            85,
             0,
             0,
             0,
@@ -1250,10 +1250,10 @@
             0,
             0,
             0,
-            3,
             0,
             0,
-            45
+            0,
+            0
           ],
           [
             0,
@@ -1281,53 +1281,53 @@
             0,
             0,
             0,
-            25,
-            0,
-            0,
-            1,
-            1,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0
-          ],
-          [
-            0,
-            0,
-            0,
-            0,
-            10,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            1,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0
-          ],
-          [
-            0,
-            10,
-            0,
-            0,
-            0,
             24,
+            0,
+            0,
+            1,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            9,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            4,
+            0,
+            0,
+            0,
+            30,
             0,
             0,
             0,
@@ -1396,10 +1396,7 @@
             0,
             0,
             0,
-            60,
-            1,
-            0,
-            1,
+            67,
             0,
             0,
             0,
@@ -1407,7 +1404,32 @@
             0,
             0,
             0,
-            11
+            0,
+            0,
+            0,
+            6
+          ],
+          [
+            0,
+            5,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            56,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2
           ],
           [
             0,
@@ -1419,8 +1441,8 @@
             0,
             0,
             0,
-            62,
             0,
+            72,
             0,
             0,
             0,
@@ -1442,38 +1464,16 @@
             0,
             0,
             0,
-            62,
+            1,
+            64,
+            0,
+            0,
+            0,
+            0,
+            0,
             1,
             0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            10
-          ],
-          [
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            4,
-            0,
-            58,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            8
+            4
           ],
           [
             0,
@@ -1499,6 +1499,7 @@
           ],
           [
             0,
+            3,
             0,
             0,
             0,
@@ -1510,8 +1511,7 @@
             0,
             0,
             0,
-            0,
-            11,
+            8,
             0,
             0,
             0,
@@ -1545,7 +1545,7 @@
             0,
             0,
             0,
-            5,
+            0,
             0,
             0,
             4,
@@ -1557,7 +1557,7 @@
             0,
             0,
             0,
-            45,
+            50,
             0,
             0,
             0,
@@ -1580,10 +1580,10 @@
             0,
             0,
             0,
-            57,
+            54,
+            7,
             0,
-            0,
-            4
+            0
           ],
           [
             0,
@@ -1597,15 +1597,15 @@
             0,
             0,
             0,
-            8,
-            13,
+            0,
+            5,
             2,
+            5,
             0,
             0,
+            68,
             0,
-            55,
-            0,
-            5
+            3
           ],
           [
             0,
@@ -1652,21 +1652,21 @@
             178
           ]
         ],
-        "failures_count": 143
+        "failures_count": 103
       },
       "real_style_test_csv": {
         "samples": 111,
-        "intent_accuracy": 0.9099,
-        "e2e_intent_accuracy": 0.9369,
-        "macro_f1": 0.8914,
-        "entity_f1": 0.3538,
-        "unknown_recall": 1.0,
-        "e2e_unknown_recall": 1.0,
-        "confident_wrong_rate": 0.045,
+        "intent_accuracy": 0.9189,
+        "e2e_intent_accuracy": 0.9279,
+        "macro_f1": 0.9194,
+        "entity_f1": 0.5535,
+        "unknown_recall": 0.9231,
+        "e2e_unknown_recall": 0.9231,
+        "confident_wrong_rate": 0.0721,
         "confident_wrong_split": {
-          "to_unknown_safe": 0.018,
+          "to_unknown_safe": 0.027,
           "to_help_greeting_safe": 0.0,
-          "to_action_unsafe": 0.009
+          "to_action_unsafe": 0.027
         },
         "labels": [
           "AVAILABLE_SLOTS",
@@ -1697,14 +1697,14 @@
             "f1": 1.0
           },
           "BOOK_APPOINTMENT": {
-            "precision": 0.8333,
+            "precision": 1.0,
             "recall": 1.0,
-            "f1": 0.9091
+            "f1": 1.0
           },
           "CANCEL": {
             "precision": 1.0,
-            "recall": 0.3333,
-            "f1": 0.5
+            "recall": 0.6667,
+            "f1": 0.8
           },
           "CHANGE_DETAIL": {
             "precision": 1.0,
@@ -1738,8 +1738,8 @@
           },
           "GET_CHIEF_COMPLAINT": {
             "precision": 1.0,
-            "recall": 1.0,
-            "f1": 1.0
+            "recall": 0.8,
+            "f1": 0.8889
           },
           "GET_VISITS": {
             "precision": 1.0,
@@ -1748,48 +1748,48 @@
           },
           "GET_VITALS": {
             "precision": 1.0,
-            "recall": 0.875,
-            "f1": 0.9333
+            "recall": 1.0,
+            "f1": 1.0
           },
           "GREETING": {
-            "precision": 0.6,
-            "recall": 1.0,
-            "f1": 0.75
-          },
-          "HELP": {
-            "precision": 0.75,
-            "recall": 1.0,
-            "f1": 0.8571
-          },
-          "LIST_DOCTORS": {
             "precision": 1.0,
             "recall": 1.0,
             "f1": 1.0
           },
-          "PICK_OPTION": {
+          "HELP": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "LIST_DOCTORS": {
             "precision": 0.75,
+            "recall": 1.0,
+            "f1": 0.8571
+          },
+          "PICK_OPTION": {
+            "precision": 1.0,
             "recall": 0.6,
-            "f1": 0.6667
+            "f1": 0.75
           },
           "REGISTER_PATIENT": {
             "precision": 1.0,
-            "recall": 1.0,
-            "f1": 1.0
+            "recall": 0.6667,
+            "f1": 0.8
           },
           "SEARCH_PATIENT": {
-            "precision": 1.0,
-            "recall": 0.7857,
-            "f1": 0.88
+            "precision": 0.9231,
+            "recall": 0.8571,
+            "f1": 0.8889
           },
           "TODAY_APPOINTMENTS": {
             "precision": 1.0,
-            "recall": 0.75,
-            "f1": 0.8571
+            "recall": 1.0,
+            "f1": 1.0
           },
           "UNKNOWN": {
-            "precision": 0.8667,
-            "recall": 1.0,
-            "f1": 0.9286
+            "precision": 0.8,
+            "recall": 0.9231,
+            "f1": 0.8571
           }
         },
         "confusion_matrix": [
@@ -1840,7 +1840,7 @@
           [
             0,
             0,
-            1,
+            2,
             0,
             0,
             0,
@@ -1853,7 +1853,7 @@
             0,
             0,
             0,
-            1,
+            0,
             0,
             0,
             0,
@@ -1895,12 +1895,12 @@
             0,
             0,
             0,
+            0,
             1,
             0,
             0,
             0,
             0,
-            0,
             0
           ],
           [
@@ -2001,53 +2001,9 @@
             0,
             0,
             0,
-            5,
+            4,
             0,
             0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0
-          ],
-          [
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            6,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0
-          ],
-          [
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            7,
             0,
             0,
             0,
@@ -2068,6 +2024,50 @@
             0,
             0,
             0,
+            6,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            8,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
             0,
             0,
             3,
@@ -2150,24 +2150,6 @@
             0,
             0,
             0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            3,
-            0,
-            0,
-            0
-          ],
-          [
             0,
             0,
             0,
@@ -2181,34 +2163,8 @@
             0,
             0,
             2,
-            0,
-            0,
-            0,
-            0,
-            11,
-            0,
-            1
-          ],
-          [
-            0,
             1,
             0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            3,
             0
           ],
           [
@@ -2229,12 +2185,56 @@
             0,
             0,
             0,
+            12,
+            0,
+            2
+          ],
+          [
             0,
             0,
-            13
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            4,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            12
           ]
         ],
-        "failures_count": 7
+        "failures_count": 8
       }
     }
   }
